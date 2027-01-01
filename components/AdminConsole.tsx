@@ -19,6 +19,7 @@ import {
   LogOut,
   Menu,
   PanelLeft,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
@@ -52,6 +53,7 @@ import type {
 import { FormField, inputBaseClass } from './FormField';
 import { LogoPlaceholder } from './LogoPlaceholder';
 import { SearchableCombobox } from './SearchableCombobox';
+import { MemberEditForm } from './MemberEditForm';
 
 function getReferenceOptionsForField(field: CustomOptionFieldKey): readonly string[] {
   switch (field) {
@@ -129,6 +131,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [pageSize, setPageSize] = useState(5);
 
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(null);
+  const [isEditingMember, setIsEditingMember] = useState(false);
+  const [memberEditDirty, setMemberEditDirty] = useState(false);
+  const [profileFeedback, setProfileFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [adminDocNumber, setAdminDocNumber] = useState('');
   const [adminMembershipType, setAdminMembershipType] = useState('');
   const [adminStatus, setAdminStatus] = useState<'Active' | 'Inactive'>('Inactive');
@@ -219,7 +224,12 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     document.body.style.overflow = 'hidden';
     document.body.classList.add('print-member-open');
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedMember(null);
+      if (e.key === 'Escape') {
+        if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
+        setSelectedMember(null);
+        setIsEditingMember(false);
+        setMemberEditDirty(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -227,7 +237,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       document.body.classList.remove('print-member-open');
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selectedMember]);
+  }, [selectedMember, isEditingMember, memberEditDirty]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -236,14 +246,45 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   const openProfile = (member: MemberRecord) => {
     setSelectedMember(member);
+    setIsEditingMember(false);
+    setProfileFeedback(null);
     setAdminDocNumber(member.documentNumber);
     setAdminMembershipType(member.membershipType);
     setAdminStatus(member.status);
     setAdminFeedback(null);
   };
 
+  const closeMemberProfile = () => {
+    if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
+    setSelectedMember(null);
+    setIsEditingMember(false);
+    setMemberEditDirty(false);
+  };
+
+  const cancelMemberEdit = () => {
+    if (memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
+    setIsEditingMember(false);
+    setMemberEditDirty(false);
+  };
+
+  const handleMemberSaved = (updated: MemberRecord) => {
+    setSelectedMember(updated);
+    setIsEditingMember(false);
+    setMemberEditDirty(false);
+    setProfileFeedback({ type: 'ok', text: 'Member details updated successfully.' });
+    void refreshData();
+  };
+
+  const handleMemberReloaded = (latest: MemberRecord) => {
+    setSelectedMember(latest);
+    setMemberEditDirty(false);
+    setAdminDocNumber(latest.documentNumber);
+    setAdminMembershipType(latest.membershipType);
+    setAdminStatus(latest.status);
+  };
+
   const handleSaveAdminFields = async () => {
-    if (!selectedMember || actionLockRef.current) return;
+    if (!isSuperAdmin || !selectedMember || actionLockRef.current) return;
     actionLockRef.current = true;
     setSavingAdmin(true);
     setAdminFeedback(null);
@@ -512,6 +553,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
 
   const printSelectedProfile = () => {
+    if (isEditingMember) return;
     const profile = document.querySelector<HTMLElement>('.print-profile-sheet');
     if (!profile) {
       window.print();
@@ -1358,7 +1400,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           aria-modal="true"
           aria-label="Member profile details"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedMember(null);
+            if (e.target === e.currentTarget) closeMemberProfile();
           }}
         >
           <div className="print-profile-sheet flex h-[calc(100dvh-1.5rem)] max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:h-[92dvh] sm:max-w-4xl">
@@ -1397,15 +1439,36 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => {
+                    if (isEditingMember) {
+                      cancelMemberEdit();
+                    } else {
+                      setIsEditingMember(true);
+                      setMemberEditDirty(false);
+                    }
+                    setProfileFeedback(null);
+                  }}
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                    isEditingMember
+                      ? 'border-parchment-rule bg-white text-ink hover:bg-parchment'
+                      : 'border-maroon bg-maroon text-white hover:bg-maroon-light'
+                  }`}
+                >
+                  {isEditingMember ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
+                  <span>{isEditingMember ? 'Cancel' : 'Edit'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={printSelectedProfile}
-                  className="flex h-11 w-11 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink hover:bg-parchment"
+                  disabled={isEditingMember}
+                  className="flex h-11 w-11 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label="Print profile"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedMember(null)}
+                  onClick={closeMemberProfile}
                   className="flex h-11 w-11 items-center justify-center rounded-md text-ink-muted hover:bg-parchment-deep"
                   aria-label="Close profile"
                 >
@@ -1414,9 +1477,28 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </div>
 
-            <div className="print-profile-content flex flex-1 flex-col overflow-y-auto bg-surface px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-6">
+            <div className="print-profile-content flex flex-1 flex-col gap-6 overflow-y-auto bg-surface px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6">
+              {profileFeedback && (
+                <div
+                  role={profileFeedback.type === 'ok' ? 'status' : 'alert'}
+                  className={`no-print flex items-center gap-2 rounded-lg border px-3.5 py-3 text-sm font-medium ${
+                    profileFeedback.type === 'ok'
+                      ? 'border-forest/30 bg-forest-tint text-forest'
+                      : 'border-danger/30 bg-danger-tint text-danger'
+                  }`}
+                >
+                  {profileFeedback.type === 'ok' ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{profileFeedback.text}</span>
+                </div>
+              )}
+
               {/* Admin-Only Fields Section */}
-              <section className="no-print order-last space-y-4 rounded-xl border border-brand/20 bg-brand-tint/35 p-5 shadow-sm">
+              {isSuperAdmin ? (
+                <section className="no-print order-last space-y-4 rounded-xl border border-brand/20 bg-brand-tint/35 p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-maroon">
                   የአስተዳዳሪ ብቻ መረጃዎች / Admin-Only Fields
                 </h3>
@@ -1502,7 +1584,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     {savingAdmin ? 'በማስቀመጥ ላይ...' : 'ለውጦችን አስቀምጥ / Save Admin Fields'}
                   </button>
                 </div>
-              </section>
+                </section>
+              ) : (
+                <section className="no-print order-last space-y-3 rounded-xl border border-parchment-border bg-parchment/40 p-5">
+                  <h3 className="text-sm font-bold text-ink">Admin-Only Fields</h3>
+                  <p className="text-xs text-ink-muted">These fields are visible but can only be changed by a super admin.</p>
+                  <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                    <ProfileField label="Doc No." value={selectedMember.documentNumber} />
+                    <ProfileField label="Membership type" value={selectedMember.membershipType} />
+                    <ProfileField label="Status" value={selectedMember.status} />
+                  </dl>
+                </section>
+              )}
 
               {/* Photo & Form metadata */}
               {selectedMember.personal.formFile && (
@@ -1520,7 +1613,19 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </section>
               )}
 
+              {isEditingMember && (
+                <MemberEditForm
+                  key={`${selectedMember.id}-${selectedMember.updatedAt}`}
+                  member={selectedMember}
+                  onSaved={handleMemberSaved}
+                  onReloadLatest={handleMemberReloaded}
+                  onDirtyChange={setMemberEditDirty}
+                  onCancel={cancelMemberEdit}
+                />
+              )}
+
               {/* Profile Details */}
+              {!isEditingMember && <>
               <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-ink">የግል እና መገናኛ መረጃ / Personal & Contact</h3>
                 <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
@@ -1576,6 +1681,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   </p>
                 )}
               </section>
+              </>}
 
               {selectedMember.education.length > 0 && (
                 <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">

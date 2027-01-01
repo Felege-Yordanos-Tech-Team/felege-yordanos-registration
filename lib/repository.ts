@@ -12,9 +12,10 @@ import type {
   MemberRepository,
   RegistrationDraft,
   ResolveCustomOptionInput,
+  UpdateMemberInput,
   UpdateAdminFieldsInput,
 } from './types';
-import { normalizePhoneForStorage } from './validation';
+import { normalizePhoneForStorage, validateEditableMember } from './validation';
 
 const DRAFT_STORAGE_KEY = 'felege_yordanos_reg_draft_v1';
 const MEMBERS_STORAGE_KEY = 'felege_yordanos_mock_members_v1';
@@ -214,6 +215,62 @@ function applyMemberFilter(members: MemberRecord[], filter?: MemberFilter): Memb
   });
 }
 
+export function normalizeMemberUpdateInput(input: UpdateMemberInput): UpdateMemberInput {
+  const clamp = (value: string, max: number) => normalizeOptionText(value).slice(0, max);
+
+  return {
+    id: input.id,
+    expectedUpdatedAt: input.expectedUpdatedAt,
+    account: {
+      name: clamp(input.account.name, FIELD_LIMITS.name),
+      fatherName: clamp(input.account.fatherName, FIELD_LIMITS.name),
+      email: clamp(input.account.email, FIELD_LIMITS.email),
+      phone: normalizePhoneForStorage(input.account.phone),
+    },
+    personal: {
+      grandfatherName: clamp(input.personal.grandfatherName, FIELD_LIMITS.name),
+      rank: clamp(input.personal.rank, FIELD_LIMITS.occupationOrRole),
+      motherFullName: clamp(input.personal.motherFullName, FIELD_LIMITS.motherFullName),
+      birthDate: input.personal.birthDate ? { ...input.personal.birthDate } : null,
+      baptismName: clamp(input.personal.baptismName, FIELD_LIMITS.name),
+      baptismChurch: clamp(input.personal.baptismChurch, FIELD_LIMITS.churchOrPerson),
+      registrationDate: input.personal.registrationDate ? { ...input.personal.registrationDate } : null,
+      gender: clamp(input.personal.gender, FIELD_LIMITS.customOption),
+      maritalStatus: clamp(input.personal.maritalStatus, FIELD_LIMITS.customOption),
+      registrationType: clamp(input.personal.registrationType, FIELD_LIMITS.customOption),
+      confessorName: clamp(input.personal.confessorName, FIELD_LIMITS.churchOrPerson),
+      confessorPhone: input.personal.confessorPhone.trim()
+        ? normalizePhoneForStorage(input.personal.confessorPhone)
+        : '',
+      emergencyName: clamp(input.personal.emergencyName, FIELD_LIMITS.churchOrPerson),
+      emergencyRelationship: clamp(input.personal.emergencyRelationship, FIELD_LIMITS.addressShort),
+      emergencyPhone: input.personal.emergencyPhone.trim()
+        ? normalizePhoneForStorage(input.personal.emergencyPhone)
+        : '',
+    },
+    address: {
+      country: clamp(input.address.country, FIELD_LIMITS.country),
+      region: clamp(input.address.region ?? '', FIELD_LIMITS.country),
+      zone: clamp(input.address.zone ?? '', FIELD_LIMITS.country),
+      city: clamp(input.address.city, FIELD_LIMITS.customOption),
+      subCity: clamp(input.address.subCity, FIELD_LIMITS.customOption),
+      woreda: clamp(input.address.woreda, FIELD_LIMITS.addressShort),
+      sefer: clamp(input.address.sefer, FIELD_LIMITS.sefer),
+      houseNumber: clamp(input.address.houseNumber, FIELD_LIMITS.addressShort),
+      secondaryPhone: input.address.secondaryPhone.trim()
+        ? normalizePhoneForStorage(input.address.secondaryPhone)
+        : '',
+    },
+    gubae: {
+      willAttend: input.gubae.willAttend,
+      familyMembersCount: input.gubae.willAttend === 'no' ? 0 : Math.max(
+        0,
+        Math.min(FIELD_LIMITS.familyMembersMax, Math.trunc(input.gubae.familyMembersCount || 0))
+      ),
+    },
+  };
+}
+
 class MockMemberRepository implements MemberRepository {
   loadDraft(): RegistrationDraft | null {
     if (!isBrowser()) return null;
@@ -411,6 +468,56 @@ class MockMemberRepository implements MemberRepository {
   async getApprovedCustomOptions(field: CustomOptionFieldKey): Promise<string[]> {
     const map = readApprovedOptions();
     return map[field] ?? [];
+  }
+
+  async updateMember(input: UpdateMemberInput): Promise<MemberRecord> {
+    const members = readStoredMembers();
+    const idx = members.findIndex((m) => m.id === input.id);
+    if (idx === -1) {
+      throw new Error('Member not found.');
+    }
+
+    const existing = members[idx];
+    if (existing.updatedAt !== input.expectedUpdatedAt) {
+      throw new Error(
+        'Record was modified concurrently. Please reload the latest member data and try again.'
+      );
+    }
+
+    const normalized = normalizeMemberUpdateInput(input);
+    const errors = validateEditableMember(normalized);
+    if (Object.keys(errors).length > 0) {
+      throw new Error('Member data is invalid. Please correct the highlighted fields and try again.');
+    }
+
+    const addressChanged = ['country', 'region', 'zone', 'city', 'subCity'].some(
+      (field) => existing.address[field as keyof typeof existing.address] !== normalized.address[field as keyof typeof normalized.address],
+    );
+    const updated: MemberRecord = {
+      ...existing,
+      account: {
+        ...existing.account,
+        ...normalized.account,
+      },
+      personal: {
+        ...existing.personal,
+        ...normalized.personal,
+      },
+      address: {
+        ...existing.address,
+        ...normalized.address,
+        locationId: addressChanged ? '' : existing.address.locationId,
+      },
+      gubae: {
+        ...existing.gubae,
+        ...normalized.gubae,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    members[idx] = updated;
+    writeStoredMembers(members);
+    return updated;
   }
 
   async updateAdminFields(input: UpdateAdminFieldsInput): Promise<MemberRecord> {

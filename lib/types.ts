@@ -205,6 +205,51 @@ export interface UpdateAdminFieldsInput {
   status: 'Active' | 'Inactive';
 }
 
+export type EditableAccountInfo = Pick<AccountInfo, 'name' | 'fatherName' | 'email' | 'phone'>;
+
+export type EditablePersonalInfo = Pick<
+  PersonalInfo,
+  | 'grandfatherName'
+  | 'rank'
+  | 'motherFullName'
+  | 'birthDate'
+  | 'baptismName'
+  | 'baptismChurch'
+  | 'registrationDate'
+  | 'gender'
+  | 'maritalStatus'
+  | 'registrationType'
+  | 'confessorName'
+  | 'confessorPhone'
+  | 'emergencyName'
+  | 'emergencyRelationship'
+  | 'emergencyPhone'
+>;
+
+export type EditableAddressInfo = Pick<
+  AddressInfo,
+  | 'country'
+  | 'region'
+  | 'zone'
+  | 'city'
+  | 'subCity'
+  | 'woreda'
+  | 'sefer'
+  | 'houseNumber'
+  | 'secondaryPhone'
+>;
+
+export type EditableGubaeInfo = Pick<GubaeInfo, 'willAttend' | 'familyMembersCount'>;
+
+export interface UpdateMemberInput {
+  id: string;
+  expectedUpdatedAt: string;
+  account: EditableAccountInfo;
+  personal: EditablePersonalInfo;
+  address: EditableAddressInfo;
+  gubae: EditableGubaeInfo;
+}
+
 export interface ResolveCustomOptionInput {
   memberId: string;
   optionId: string;
@@ -229,6 +274,7 @@ export interface MemberRepository {
   getStats(): Promise<AdminStats>;
   getApprovedCustomOptions(field: CustomOptionFieldKey): Promise<string[]>;
 
+  updateMember(input: UpdateMemberInput): Promise<MemberRecord>;
   updateAdminFields(input: UpdateAdminFieldsInput): Promise<MemberRecord>;
   resolveCustomOption(input: ResolveCustomOptionInput): Promise<MemberRecord>;
   listAllForExport(filter?: MemberFilter): Promise<MemberRecord[]>;

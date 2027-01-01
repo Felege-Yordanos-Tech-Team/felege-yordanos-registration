@@ -7,6 +7,7 @@ import type {
   ProfessionalEntry,
   RegistrationDraft,
   SpiritualEducationEntry,
+  UpdateMemberInput,
 } from './types';
 
 export type FieldErrors = Record<string, string>;
@@ -479,6 +480,54 @@ export function validateStep7Gubae(draft: RegistrationDraft): FieldErrors {
   ) {
     errors.familyMembersCount = `እባክዎ ትክክለኛ ቁጥር (0–${FIELD_LIMITS.familyMembersMax}) ያስገቡ / Enter a valid count (0–${FIELD_LIMITS.familyMembersMax}).`;
   }
+  if (draft.gubae.willAttend === 'no' && draft.gubae.familyMembersCount !== 0) {
+    errors.familyMembersCount = 'Family members must be 0 when attendance is No.';
+  }
+  return errors;
+}
+
+/**
+ * Validates the scalar member fields that staff may edit without allowing the
+ * edit flow to touch admin-only, file, or verification metadata.
+ */
+export function validateEditableMember(input: UpdateMemberInput): FieldErrors {
+  const draft: RegistrationDraft = {
+    id: input.id,
+    currentStep: 1,
+    account: input.account,
+    personal: {
+      ...input.personal,
+      photo: null,
+      formFile: null,
+    },
+    address: {
+      ...input.address,
+      locationId: '',
+      cityUnverified: false,
+      subCityUnverified: false,
+    },
+    education: [],
+    spiritual: [],
+    professional: [],
+    gubae: {
+      ...input.gubae,
+      formerContacts: [],
+    },
+    consentAccepted: true,
+    updatedAt: input.expectedUpdatedAt,
+  };
+
+  const errors = {
+    ...validateStep1Account(draft),
+    ...validateStep2Personal(draft),
+    ...validateStep3Address(draft),
+    ...validateStep7Gubae(draft),
+  };
+
+  if (!['yes', 'no', 'not_sure'].includes(draft.gubae.willAttend)) {
+    errors.willAttend = 'Please select a valid Gubae attendance option.';
+  }
+
   return errors;
 }
 
