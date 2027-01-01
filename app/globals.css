@@ -74,28 +74,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle diamond geometric background inspired by the Sunday School portal */
+/* Nested diamond & center-dot Ethiopian motif on emerald surfaces */
 .emerald-pattern {
   background-color: #13534A;
-  background-image:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.045) 25%, transparent 25%),
-    linear-gradient(225deg, rgba(255, 255, 255, 0.045) 25%, transparent 25%),
-    linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
-    linear-gradient(315deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%);
-  background-position: 20px 0, 20px 0, 0 0, 0 0;
-  background-size: 40px 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpolygon points='28,5 51,28 28,51 5,28' fill='none' stroke='rgba(242,231,201,0.055)' stroke-width='1'/%3E%3Cpolygon points='28,14 42,28 28,42 14,28' fill='none' stroke='rgba(242,231,201,0.055)' stroke-width='1'/%3E%3Ccircle cx='28' cy='28' r='1.5' fill='rgba(242,231,201,0.10)'/%3E%3C/svg%3E");
+  background-size: 56px 56px;
 }
 
 .emerald-hero-gradient {
   background-color: #14584E;
   background-image:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
-    linear-gradient(225deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
-    linear-gradient(45deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
-    linear-gradient(315deg, rgba(255, 255, 255, 0.025) 25%, transparent 25%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpolygon points='28,5 51,28 28,51 5,28' fill='none' stroke='rgba(242,231,201,0.055)' stroke-width='1'/%3E%3Cpolygon points='28,14 42,28 28,42 14,28' fill='none' stroke='rgba(242,231,201,0.055)' stroke-width='1'/%3E%3Ccircle cx='28' cy='28' r='1.5' fill='rgba(242,231,201,0.10)'/%3E%3C/svg%3E"),
     linear-gradient(110deg, #277362 0%, #185F55 48%, #104B43 100%);
-  background-position: 20px 0, 20px 0, 0 0, 0 0, 0 0;
-  background-size: 40px 40px, 40px 40px, 40px 40px, 40px 40px, 100% 100%;
+  background-size: 56px 56px, 100% 100%;
 }
 
 /* Subtle manuscript double hairline rule used sparingly */
@@ -103,6 +94,14 @@
   height: 5px;
   border-top: 1px solid #C9A24B;
   border-bottom: 1px solid rgba(201, 162, 75, 0.45);
+}
+
+/* Nested diamond & center-dot lattice for the warm parchment canvas */
+.parchment-dot-grid {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpolygon points='28,5 51,28 28,51 5,28' fill='none' stroke='rgba(16,75,67,0.075)' stroke-width='1'/%3E%3Cpolygon points='28,14 42,28 28,42 14,28' fill='none' stroke='rgba(16,75,67,0.075)' stroke-width='1'/%3E%3Ccircle cx='28' cy='28' r='1.5' fill='rgba(138,101,29,0.14)'/%3E%3C/svg%3E");
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 95% 90% at 50% 45%, #000 65%, transparent 100%);
+  mask-image: radial-gradient(ellipse 95% 90% at 50% 45%, #000 65%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -116,10 +115,83 @@
   }
 }
 
+.print-only {
+  display: none !important;
+}
+
 @media print {
+  @page {
+    margin: 14mm;
+  }
+
   .no-print {
     display: none !important;
   }
+
+  body.print-member-open > * {
+    visibility: hidden;
+  }
+
+  body.print-member-open .print-profile-overlay,
+  body.print-member-open .print-profile-overlay * {
+    visibility: visible;
+  }
+
+  body.print-member-open .print-profile-overlay {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-profile-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-profile-content {
+    display: block !important;
+    flex: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 8mm 0 0 !important;
+  }
+
+  .print-profile-content section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-only.print-profile-brand {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 2px solid #185F55;
+    padding-bottom: 10px;
+  }
+
+  .print-profile-brand h1 {
+    margin: 0;
+    color: #132B27;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .print-profile-brand p {
+    margin: 2px 0 0;
+    color: #526460;
+    font-size: 11px;
+  }
+
   body {
     background: #FFFFFF !important;
     color: #000000 !important;

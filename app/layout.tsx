@@ -25,7 +25,7 @@ const sourceSerif = Source_Serif_4({
 
 const TITLE = 'ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት | የአባላት ምዝገባ ፖርታል';
 const DESCRIPTION =
-  'ከ1972 እስከ 2019 ዓ.ም. የቦሌ ደብረ ሳሌም መድኃኔዓለም መጥምቁ ቅዱስ ዮሐንስ ወአቡነ አረጋዊ ካቴድራል ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት የአባላት ምዝገባ ፖርታል (Bilingual EOTC Sunday School Member Registration Portal).';
+  'የቦሌ ደብረ ሳሌም መድኃኔዓለም መጥምቁ ቅዱስ ዮሐንስ ወአቡነ አረጋዊ ካቴድራል ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት የአባላት ምዝገባና ጉባኤ ተሳትፎ ፖርታል (Bilingual EOTC Sunday School Member Registration Portal).';
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -48,8 +48,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="am"
       className={`${notoSerifEthiopic.variable} ${plusJakarta.variable} ${sourceSerif.variable}`}
     >
-      <body className="min-h-screen bg-parchment text-ink font-sans antialiased" suppressHydrationWarning>
-        {children}
+      <body className="relative min-h-dvh bg-parchment text-ink font-sans antialiased" suppressHydrationWarning>
+        <div
+          aria-hidden="true"
+          className="parchment-dot-grid pointer-events-none fixed inset-0 z-0"
+        />
+        <div className="relative z-10">{children}</div>
       </body>
     </html>
   );

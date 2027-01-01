@@ -33,7 +33,7 @@ export function LogoPlaceholder({
   tone = 'on-dark',
 }: LogoPlaceholderProps) {
   const px = size === 'lg' ? 112 : 48;
-  const sizeClass = size === 'lg' ? 'h-24 w-24 sm:h-28 sm:w-28' : 'h-11 w-11 sm:h-12 sm:w-12';
+  const sizeClass = size === 'lg' ? 'h-20 w-20 sm:h-28 sm:w-28' : 'h-10 w-10 sm:h-12 sm:w-12';
   const ringClass =
     tone === 'on-dark'
       ? 'ring-2 ring-gold-soft/90 bg-white shadow-md'
