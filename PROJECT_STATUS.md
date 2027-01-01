@@ -1,5 +1,19 @@
 # Project Status
 
+## Current task: rural Ethiopian address validation
+
+Fixed the address validator so a selected rural path such as region → zone → woreda does not incorrectly require a city. City remains required for non-Ethiopian addresses and paths containing a City Administration.
+
+### Changed files
+
+- `lib/validation.ts` detects City Administration nodes in the selected location path before requiring `address.city`.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint lib/validation.ts`: passed.
+
 ## Current task: mobile registration stepper and file selection
 
 Updated the registration wizard for small screens so the stepper shows only the active step and the next step; the pair advances with the Next button. File inputs now reset after each selection so the same file can be chosen again, photo capture is mobile-friendly, and form-file validation/read errors are caught and displayed. The form-upload hint now matches the existing 1 MB validation limit.

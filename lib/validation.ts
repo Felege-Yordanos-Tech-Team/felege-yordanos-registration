@@ -12,6 +12,19 @@ import type {
 
 export type FieldErrors = Record<string, string>;
 
+function selectedLocationIncludesType(locationId: string | undefined, type: string): boolean {
+  if (!locationId) return false;
+  const byId = new Map(LOCATION_NODES.map((node) => [node[0], node]));
+  const seen = new Set<string>();
+  let current = byId.get(locationId);
+  while (current && !seen.has(current[0])) {
+    if (current[3] === type) return true;
+    seen.add(current[0]);
+    current = byId.get(current[4]);
+  }
+  return false;
+}
+
 /**
  * Strips spaces, hyphens, and parentheses for validation, keeping leading +.
  */
@@ -252,9 +265,17 @@ export function validateStep3Address(draft: RegistrationDraft): FieldErrors {
       errors.zone = 'Please select a zone or city administration.';
     }
   }
-  if (!normalizeOptionText(draft.address.city)) {
+  const selectedCityAdministration = selectedLocationIncludesType(
+    draft.address.locationId,
+    'City Administration',
+  );
+  const cityRequired =
+    draft.address.country.trim().toLowerCase() !== 'ethiopia' ||
+    selectedCityAdministration ||
+    Boolean(normalizeOptionText(draft.address.city));
+  if (cityRequired && !normalizeOptionText(draft.address.city)) {
     errors.city = 'እባክዎ ከተማ ይምረጡ ወይም ያክሉ / Please select or add a city.';
-  } else {
+  } else if (normalizeOptionText(draft.address.city)) {
     checkMaxLength(
       errors,
       'city',
