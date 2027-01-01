@@ -23,6 +23,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Settings,
   ShieldAlert,
   UserCheck,
   UserPlus,
@@ -81,7 +82,25 @@ function ProfileField({ label, value }: { label: string; value: React.ReactNode 
   );
 }
 
-export function AdminConsole() {
+type AdminView = 'dashboard' | 'staff';
+type StaffRole = 'data_entry' | 'super_admin';
+
+interface StaffFormState {
+  displayName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  role: StaffRole;
+}
+
+interface StaffFieldErrors {
+  displayName?: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+}
+
+export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [unlocked] = useState(true);
   const [demoEmail, setDemoEmail] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -122,6 +141,17 @@ export function AdminConsole() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [analyticsView, setAnalyticsView] = useState<'status' | 'gubae'>('status');
+  const [activeView, setActiveView] = useState<AdminView>('dashboard');
+  const [staffForm, setStaffForm] = useState<StaffFormState>({
+    displayName: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    role: 'data_entry',
+  });
+  const [staffFieldErrors, setStaffFieldErrors] = useState<StaffFieldErrors>({});
+  const [staffSubmitting, setStaffSubmitting] = useState(false);
+  const [staffFeedback, setStaffFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const actionLockRef = useRef(false);
 
   const cohortYears = useMemo(() => {
@@ -317,6 +347,83 @@ export function AdminConsole() {
     setGubaeFilter('All');
     setOnlyUnverified(false);
     setPage(1);
+  };
+
+  const openAdminView = (view: AdminView) => {
+    setActiveView(view);
+    if (view === 'staff') setSelectedMember(null);
+    setSidebarOpen(false);
+  };
+
+  const updateStaffForm = <K extends keyof StaffFormState>(field: K, value: StaffFormState[K]) => {
+    setStaffForm((current) => ({ ...current, [field]: value }));
+    setStaffFieldErrors((current) => ({ ...current, [field]: undefined }));
+    setStaffFeedback(null);
+  };
+
+  const handleCreateStaff = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!isSuperAdmin || staffSubmitting) return;
+
+    const displayName = staffForm.displayName.trim();
+    const email = staffForm.email.trim().toLowerCase();
+    const password = staffForm.password;
+    const errors: StaffFieldErrors = {};
+
+    if (!displayName) errors.displayName = 'Display name is required.';
+    if (displayName.length > 120) errors.displayName = 'Display name must be 120 characters or fewer.';
+    if (!email || email.length > FIELD_LIMITS.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.email = 'Enter a valid email address.';
+    }
+    if (password.length < 12) errors.password = 'Password must be at least 12 characters.';
+    if (new TextEncoder().encode(password).length > 1024) {
+      errors.password = 'Password must be 1024 bytes or fewer.';
+    }
+    if (password !== staffForm.confirmPassword) {
+      errors.confirmPassword = 'Passwords must match.';
+    }
+
+    setStaffFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setStaffFeedback(null);
+      return;
+    }
+    if (staffForm.role === 'super_admin' && !window.confirm('Create this account with full super-admin access?')) {
+      return;
+    }
+
+    setStaffSubmitting(true);
+    setStaffFeedback(null);
+    try {
+      const response = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email,
+          displayName,
+          password,
+          roles: [staffForm.role],
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.error === 'string' ? data.error : 'Could not add staff account.'
+        );
+      }
+
+      setStaffForm({ displayName: '', email: '', password: '', confirmPassword: '', role: 'data_entry' });
+      setStaffFeedback({ type: 'ok', text: 'Staff account created successfully.' });
+    } catch (error) {
+      setStaffFeedback({
+        type: 'err',
+        text: error instanceof Error ? error.message : 'Could not add staff account.',
+      });
+    } finally {
+      setStaffForm((current) => ({ ...current, password: '', confirmPassword: '' }));
+      setStaffSubmitting(false);
+    }
   };
 
   const handleDemoUnlock = (e: React.FormEvent) => {
@@ -529,9 +636,14 @@ export function AdminConsole() {
                 type="button"
                 onClick={() => {
                   resetFilters();
-                  setSidebarOpen(false);
+                  openAdminView('dashboard');
                 }}
-                className="flex w-full items-center gap-3 rounded-lg bg-white/12 px-3 py-2.5 text-left text-sm font-medium text-white ring-1 ring-white/15 transition-colors"
+                aria-current={activeView === 'dashboard' ? 'page' : undefined}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                  activeView === 'dashboard'
+                    ? 'bg-white/12 text-white ring-1 ring-white/15'
+                    : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                }`}
               >
                 <LayoutDashboard className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
                 <span>ዳሽቦርድ / Dashboard</span>
@@ -557,6 +669,23 @@ export function AdminConsole() {
                 <span>CSV ላክ / Export CSV</span>
               </button>
             </li>
+            {isSuperAdmin && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => openAdminView('staff')}
+                  aria-current={activeView === 'staff' ? 'page' : undefined}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    activeView === 'staff'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <Settings className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>Settings / Staff Accounts</span>
+                </button>
+              </li>
+            )}
           </ul>
         </nav>
 
@@ -598,11 +727,11 @@ export function AdminConsole() {
               <span className="hidden items-center gap-1.5 text-ink-muted sm:inline-flex">
                 <span>Portal</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Overview</span>
+                <span>{activeView === 'staff' ? 'Settings' : 'Overview'}</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <span className="truncate font-semibold text-ink">
-                Executive Dashboard
+                {activeView === 'staff' ? 'Staff Accounts' : 'Executive Dashboard'}
               </span>
             </div>
 
@@ -636,6 +765,150 @@ export function AdminConsole() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+          {activeView === 'staff' ? (
+            <section aria-labelledby="staff-accounts-heading" className="space-y-5">
+              <div>
+                <p className="text-xs font-medium text-gold-dark">Settings</p>
+                <h1 id="staff-accounts-heading" className="mt-1 text-2xl font-bold tracking-tight text-ink">
+                  Staff Accounts
+                </h1>
+                <p className="mt-1 max-w-2xl text-sm text-ink-muted">
+                  Create a staff account with the access level it needs. New users can sign in immediately after creation.
+                </p>
+              </div>
+
+              <div className="max-w-2xl rounded-xl border border-parchment-border bg-surface p-5 shadow-xs sm:p-6">
+                <div className="mb-5">
+                  <h2 className="text-base font-bold text-ink">Create staff account</h2>
+                  <p className="mt-1 text-xs text-ink-muted">All fields are required.</p>
+                </div>
+
+                <form onSubmit={handleCreateStaff} noValidate className="space-y-4">
+                  <FormField
+                    id="staff-display-name"
+                    labelAm="የሰራተኛ ስም"
+                    labelEn="Display name"
+                    required
+                    error={staffFieldErrors.displayName}
+                  >
+                    <input
+                      id="staff-display-name"
+                      type="text"
+                      autoComplete="name"
+                      maxLength={120}
+                      value={staffForm.displayName}
+                      onChange={(event) => updateStaffForm('displayName', event.target.value)}
+                      aria-invalid={Boolean(staffFieldErrors.displayName)}
+                      aria-describedby={staffFieldErrors.displayName ? 'staff-display-name-error' : undefined}
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="staff-email"
+                    labelAm="ኢሜይል"
+                    labelEn="Email"
+                    required
+                    error={staffFieldErrors.email}
+                  >
+                    <input
+                      id="staff-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      maxLength={FIELD_LIMITS.email}
+                      value={staffForm.email}
+                      onChange={(event) => updateStaffForm('email', event.target.value)}
+                      aria-invalid={Boolean(staffFieldErrors.email)}
+                      aria-describedby={staffFieldErrors.email ? 'staff-email-error' : undefined}
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="staff-password"
+                    labelAm="የይለፍ ቃል"
+                    labelEn="Password"
+                    required
+                    hint="Use at least 12 characters."
+                    error={staffFieldErrors.password}
+                  >
+                    <input
+                      id="staff-password"
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={1024}
+                      value={staffForm.password}
+                      onChange={(event) => updateStaffForm('password', event.target.value)}
+                      aria-invalid={Boolean(staffFieldErrors.password)}
+                      aria-describedby={staffFieldErrors.password ? 'staff-password-error' : 'staff-password-hint'}
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+
+                  <FormField
+                    id="staff-confirm-password"
+                    labelAm="የይለፍ ቃል ማረጋገጫ"
+                    labelEn="Confirm password"
+                    required
+                    error={staffFieldErrors.confirmPassword}
+                  >
+                    <input
+                      id="staff-confirm-password"
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={1024}
+                      value={staffForm.confirmPassword}
+                      onChange={(event) => updateStaffForm('confirmPassword', event.target.value)}
+                      aria-invalid={Boolean(staffFieldErrors.confirmPassword)}
+                      aria-describedby={staffFieldErrors.confirmPassword ? 'staff-confirm-password-error' : undefined}
+                      className={inputBaseClass}
+                    />
+                  </FormField>
+
+                  <FormField id="staff-role" labelAm="የመዳረሻ ደረጃ" labelEn="Access level" required>
+                    <select
+                      id="staff-role"
+                      value={staffForm.role}
+                      onChange={(event) => updateStaffForm('role', event.target.value as StaffRole)}
+                      className={inputBaseClass}
+                    >
+                      <option value="data_entry">Data entry staff</option>
+                      <option value="super_admin">Super admin</option>
+                    </select>
+                  </FormField>
+
+                  {staffFeedback && (
+                    <p
+                      role={staffFeedback.type === 'ok' ? 'status' : 'alert'}
+                      className={`flex items-start gap-2 rounded-lg border px-3.5 py-3 text-sm font-medium ${
+                        staffFeedback.type === 'ok'
+                          ? 'border-forest/30 bg-forest-tint text-forest'
+                          : 'border-danger/30 bg-danger-tint text-danger'
+                      }`}
+                    >
+                      {staffFeedback.type === 'ok' ? (
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{staffFeedback.text}</span>
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={staffSubmitting}
+                    className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-maroon px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-maroon-light disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    <span>{staffSubmitting ? 'Creating account…' : 'Create staff account'}</span>
+                  </button>
+                </form>
+              </div>
+            </section>
+          ) : null}
+          <div className={activeView === 'staff' ? 'hidden' : ''}>
           {/* Dark Emerald Greeting Banner */}
           <section className="emerald-hero-gradient relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-md sm:px-8">
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -1074,6 +1347,7 @@ export function AdminConsole() {
             </>
           )}
         </section>
+          </div>
       </main>
 
       {/* Member Profile Viewer / Editor Drawer (Full-screen 100dvh on phones) */}
