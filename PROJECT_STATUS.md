@@ -1,5 +1,15 @@
 # Project Status
 
+## Current task: address-tree town administration selection
+
+Fixed the address-tree selection flow for imported town administrations such as `Buee Town Administration`, which are represented as `Woreda` nodes in the location data. The selected town administration now fills the city value, clears the woreda value, and clears all related address errors in one state update so a stale red validation state is not retained.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/RegistrationWizard.tsx`: passed with the existing `<img>` optimization warning.
+
 ## Current task: production registration and Neon Object Storage
 
 Connected the staff registration wizard to the existing PostgreSQL registration function and Neon Object Storage signed-upload flow. Submitting now creates or idempotently retries the database member, uploads the selected compressed photo and/or registration form, finalizes validated private objects, and links them through `member_files`. State-changing registration/storage routes now require same-origin requests; upload staging paths are bound to the staff user and member; finalization is retry-safe and does not delete a committed object when staging cleanup fails.

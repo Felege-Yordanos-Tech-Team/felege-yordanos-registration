@@ -212,6 +212,13 @@ export function RegistrationWizard() {
   ]);
 
   const handleAddressTreeChange = (selection: EthiopianAddressTreeSelection | null) => {
+    const clearAddressErrors = () => {
+      setErrors((previous) => {
+        const next = { ...previous };
+        for (const key of ['region', 'zone', 'city', 'subCity', 'woreda']) delete next[key];
+        return next;
+      });
+    };
     if (!selection) {
       updateDraft((prev) => ({
         ...prev,
@@ -227,11 +234,7 @@ export function RegistrationWizard() {
           woreda: '',
         },
       }));
-      clearErrorKey('region');
-      clearErrorKey('zone');
-      clearErrorKey('city');
-      clearErrorKey('subCity');
-      clearErrorKey('woreda');
+      clearAddressErrors();
       return;
     }
 
@@ -246,6 +249,8 @@ export function RegistrationWizard() {
     const firstCityWoreda = cityAdministrationIsTopLevel ? woredaNodes[0] : undefined;
     const lastWoreda = woredaNodes[woredaNodes.length - 1];
     const selectedDirectCityWoreda = firstCityWoreda && selectedNode?.[0] === firstCityWoreda[0];
+    const selectedTownAdministration =
+      selectedNode?.[3] === 'Woreda' && /town administration|city administration/i.test(selectedNode[1]);
 
     updateDraft((prev) => ({
       ...prev,
@@ -254,18 +259,14 @@ export function RegistrationWizard() {
         locationId: selection.nodeId,
         region: regionNode?.[1] ?? (cityAdministrationIsTopLevel ? cityNode?.[1] ?? '' : ''),
         zone: zoneNode?.[1] ?? '',
-        city: cityNode?.[1] ?? '',
+        city: cityNode?.[1] ?? (selectedTownAdministration ? selectedNode?.[1] ?? '' : ''),
         cityUnverified: false,
         subCity: subCityNode?.[1] ?? firstCityWoreda?.[1] ?? '',
         subCityUnverified: false,
-        woreda: selectedDirectCityWoreda ? '' : lastWoreda?.[1] ?? '',
+        woreda: selectedDirectCityWoreda || selectedTownAdministration ? '' : lastWoreda?.[1] ?? '',
       },
     }));
-    clearErrorKey('region');
-    clearErrorKey('zone');
-    clearErrorKey('city');
-    clearErrorKey('subCity');
-    clearErrorKey('woreda');
+    clearAddressErrors();
   };
 
   const validateCurrentStep = (step: number): FieldErrors => {
