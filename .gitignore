@@ -12,6 +12,7 @@ dist/
 .aistudio/
 .neon
 .vercel
+AGENTS.md
 coverage/
 
 # OS, logs & local spreadsheets
