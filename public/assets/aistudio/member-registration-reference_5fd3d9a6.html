@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="am">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Member Profile Management</title>
+    <!-- Visual reference only. No member data or backend is included. Some source options and Professional fields could not be observed. -->
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #111827;
+        background: #f4f9fb;
+        font:
+          14px Arial,
+          sans-serif;
+      }
+      .top {
+        height: 58px;
+        background: white;
+        border-bottom: 1px solid #eef1f5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: bold;
+      }
+      .seal {
+        width: 40px;
+        height: 40px;
+        border: 2px solid #a5aa7c;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: #42634a;
+      }
+      .layout {
+        display: flex;
+        min-height: calc(100vh - 58px);
+      }
+      .workspace {
+        flex: 1;
+        min-width: 0;
+        padding: 30px 28px;
+      }
+      .panel {
+        max-width: 1040px;
+        margin: auto;
+        border: 1px solid #e6eaf0;
+        border-radius: 7px;
+        box-shadow: 0 3px 8px #00000010;
+        background: #f8fafc;
+      }
+      .panel-title {
+        padding: 18px 16px;
+        font-weight: 700;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        padding: 10px 8px;
+        border-bottom: 1px solid #eef0f3;
+      }
+      .tabs button {
+        flex: 1;
+        border: 0;
+        border-radius: 5px;
+        padding: 10px 5px;
+        font-size: 12px;
+        background: transparent;
+        color: #151b22;
+        cursor: pointer;
+      }
+      .tabs button.active {
+        background: #2182d3;
+        color: white;
+      }
+      .tab-panel {
+        padding: 30px 8px 8px;
+      }
+      .tab-panel[hidden],
+      [hidden] {
+        display: none !important;
+      }
+      .card {
+        background: white;
+        border: 1px solid #e1e5e9;
+        border-radius: 6px;
+        box-shadow: 0 2px 5px #00000012;
+      }
+      .card-head {
+        padding: 14px 16px;
+        border-bottom: 1px solid #e6e6e6;
+      }
+      .card-head h2 {
+        font-size: 17px;
+        margin: 0 0 3px;
+        color: #111;
+      }
+      .card-head p {
+        margin: 0;
+        color: #9aa0a8;
+        font-size: 11px;
+      }
+      .form-body {
+        padding: 24px 16px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px 12px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        font-size: 12px;
+        color: #20262b;
+      }
+      label .req {
+        color: #e35454;
+      }
+      input,
+      select {
+        display: block;
+        width: 100%;
+        height: 31px;
+        margin-top: 5px;
+        padding: 5px 9px;
+        border: 1px solid #dddfe3;
+        border-radius: 4px;
+        background: #fff;
+        font: inherit;
+        font-weight: 400;
+        color: #353b43;
+      }
+      input::placeholder {
+        color: #b6bbc3;
+      }
+      input:disabled {
+        background: #f5f6f8;
+        color: #a6abb3;
+      }
+      .full {
+        grid-column: 1 / -1;
+      }
+      .save {
+        display: block;
+        width: 100%;
+        margin-top: 24px;
+        padding: 10px;
+        border: 0;
+        border-radius: 3px;
+        color: white;
+        background: linear-gradient(100deg, #2183d5, #0996a6);
+        cursor: pointer;
+      }
+      .personal-save {
+        background: #294e80;
+      }
+      .photo {
+        text-align: center;
+        margin: 0 auto 28px;
+        color: #646b73;
+        font-size: 11px;
+      }
+      .photo-upload {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        position: relative;
+        width: 120px;
+        height: 120px;
+        margin: 12px auto 0;
+        border: 1px dashed #cbd5e1;
+        border-radius: 50%;
+        background: #f8fafc;
+        color: #8b96a4;
+        cursor: pointer;
+        overflow: hidden;
+        font-size: 12px;
+      }
+      .photo-upload input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .photo-upload:focus-within {
+        outline: 2px solid #2183d5;
+        outline-offset: 2px;
+      }
+      .divider {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #a5aab1;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      .divider:after {
+        content: "";
+        flex: 1;
+        border-top: 1px solid #e5e7eb;
+      }
+      .empty {
+        margin: 30px 16px 0;
+        padding: 38px;
+        text-align: center;
+        border: 1px solid #e4e7eb;
+        border-radius: 5px;
+        background: #f8f9fb;
+        color: #6b7280;
+      }
+      .empty strong {
+        display: block;
+        margin: 14px 0;
+        color: #2f343b;
+      }
+      .small-button {
+        border: 0;
+        padding: 7px 12px;
+        border-radius: 3px;
+        color: #31527d;
+        background: #edf1f7;
+        cursor: pointer;
+      }
+      .toolbar {
+        text-align: right;
+        padding: 16px 16px 0;
+      }
+      dialog {
+        width: min(600px, 92vw);
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        border: 0;
+        border-radius: 8px;
+        padding: 24px;
+        box-shadow: 0 8px 30px #0004;
+      }
+      dialog::backdrop {
+        background: #0009;
+      }
+      dialog h2 {
+        font-size: 18px;
+        margin: 0 0 20px;
+      }
+      dialog .actions {
+        text-align: right;
+        margin-top: 22px;
+      }
+      dialog .actions button {
+        margin-left: 8px;
+      }
+      .primary {
+        background: #294e80;
+        color: white;
+      }
+      @media (max-width: 700px) {
+        .workspace {
+          padding: 12px;
+        }
+        .tabs {
+          flex-wrap: wrap;
+        }
+        .tabs button {
+          min-width: 30%;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="seal">✝</span><span>ሰንበት ትምህርት ቤት</span>
+      </div>
+      <span>Sunday School Admin　●</span>
+    </header>
+    <div class="layout">
+      <main class="workspace">
+        <div class="panel">
+          <div class="panel-title">←　Member Profile Management</div>
+          <nav class="tabs" aria-label="Member profile sections">
+            <button type="button" class="active" data-tab="account">
+              ♙　Account Info</button
+            ><button type="button" data-tab="personal">☉　Personal Info</button
+            ><button type="button" data-tab="address">♧　Addresses</button
+            ><button type="button" data-tab="education">▣　Education</button
+            ><button type="button" data-tab="spiritual">
+              ♙　Spiritual Education</button
+            ><button type="button" data-tab="professional">
+              ▣　Professional
+            </button>
+          </nav>
+          <section id="account" class="tab-panel">
+            <div class="card">
+              <header class="card-head">
+                <h2>User Information</h2>
+                <p>Manage your account credentials and basic user settings.</p>
+              </header>
+              <form class="form-body" onsubmit="return false;">
+                <label
+                  >ስም <span class="req">*</span
+                  ><input
+                    name="account-name"
+                    required
+                    placeholder="ስም ያስገቡ" /></label
+                ><br /><label
+                  >የአባት ስም <span class="req">*</span
+                  ><input
+                    name="account-father-name"
+                    required
+                    placeholder="የአባት ስም ያስገቡ" /></label
+                ><br />
+                <label
+                  >ኢሜይል<input
+                    type="email"
+                    name="account-email"
+                    placeholder="ኢሜይል ያስገቡ" /></label
+                ><br /><label
+                  >ስልክ ቁጥር <span class="req">*</span
+                  ><input
+                    type="tel"
+                    name="account-phone"
+                    required
+                    placeholder="+251 9XXXXXXXX ወይም 7XXXXXXXX"
+                /></label>
+                <button class="save" type="button">Save User Info</button>
+              </form>
+            </div>
+          </section>
+          <section id="personal" class="tab-panel" hidden>
+            <div class="card">
+              <header class="card-head">
+                <h2>Personal Information</h2>
+                <p>Update your personal details and contact information.</p>
+              </header>
+              <form class="form-body" onsubmit="return false;">
+                <div class="photo">
+                  <span>የግል ፎቶ</span
+                  ><label class="photo-upload"
+                    ><input
+                      type="file"
+                      name="photo"
+                      accept="image/*"
+                      aria-label="የግል ፎቶ"
+                    /><svg
+                      width="24"
+                      height="24"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 7h4l2-3h4l2 3h4v12H4z" />
+                      <circle cx="12" cy="13" r="3" /></svg
+                    ><span>Upload</span></label
+                  >
+                </div>
+                <div class="grid">
+                  <!-- Name and father's name were displayed as disabled, populated from Account Info in the source. -->
+                  <label
+                    >ስም <span class="req">*</span
+                    ><input name="personal-name" disabled
+                  /></label>
+                  <label
+                    >የአባት ስም <span class="req">*</span
+                    ><input name="personal-father-name" disabled
+                  /></label>
+                  <label
+                    >የአያት ስም <span class="req">*</span
+                    ><input name="grandfather-name" required /></label
+                  ><span></span>
+
+                  <label>የዶክመንት ቁጥር<input name="number" /></label>
+                  <label
+                    >ማዕረግ<select name="rank">
+                      <option value="">አንዱን ይምረጡ</option>
+                      <option>አቶ</option>
+                      <option>ወይዘሮ</option>
+                      <option>ወጣት</option>
+                      <option>ተማሪ</option>
+                      <option>መምህር</option>
+                      <option>ዶክተር</option>
+                      <option>ኢንጂነር</option>
+                    </select></label
+                  >
+                  <label
+                    >የእናት ሙሉ ስም <span class="req">*</span
+                    ><input name="mother-full-name" required /></label
+                  ><label
+                    >የትውልድ ቀን <span class="req">*</span
+                    ><input name="birth-date" required type="date"
+                  /></label>
+                  <label>የክርስትና ስም<input name="baptism-name" /></label>
+                  <label
+                    >ክርስትና የተነሱበት ቤተክርስቲያን<input name="baptism-church"
+                  /></label>
+                  <label
+                    >የአባልነት ምዝገባ ቀን <span class="req">*</span
+                    ><input
+                      name="membership-registration-date"
+                      required
+                      type="date"
+                  /></label>
+                  <label
+                    >ፆታ <span class="req">*</span
+                    ><select name="gender" required>
+                      <option value="">አንዱን ይምረጡ</option>
+                      <option>ወንድ</option>
+                      <option>ሴት</option>
+                    </select></label
+                  >
+                  <label
+                    >የጋብቻ ሁኔታ <span class="req">*</span
+                    ><select name="marital-status" required>
+                      <option value="">አንዱን ይምረጡ</option>
+                      <option>ያላገባ/ች</option>
+                      <option>ያገባ/ች</option>
+                      <option>በፍቺ የተለያየ/ች</option>
+                      <option>በሞት የተለያየ/ች</option>
+                    </select></label
+                  >
+                  <label
+                    >የአባልነት አይነት <span class="req">*</span
+                    ><select name="membership-type" required>
+                      <option value="">አንድን ይምረጡ</option>
+                      <option>መደበኛ</option>
+                      <option>ልዩ መደበኛ</option>
+                      <option>የክብር</option>
+                      <option>ህፃናት መደበኛ</option>
+                    </select></label
+                  >
+                  <label class="full"
+                    >ፎርም<input
+                      type="file"
+                      name="form-file"
+                      accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                    />PDF, PNG and JPEG only</label
+                  ><label
+                    >ሁኔታ <span class="req">*</span
+                    ><select name="status" required>
+                      <option>Active</option>
+                      <option>Inactive</option>
+                    </select></label
+                  >
+                  <label
+                    >የምዝገባ አይነት <span class="req">*</span
+                    ><select name="registration-type" required>
+                      <option value="">አንዱን ይምረጡ</option>
+                      <option>አዲስ/ነባር</option>
+                      <option>ከሌላ ሰንበት ት/ቤት የተዘዋወረ</option>
+                    </select></label
+                  >
+                  <div class="divider">የንስሐ አባት መረጃ</div>
+                  <label>የንስሐ አባት ስም<input name="confessor-name" /></label>
+                  <label
+                    >ስልክ ቁጥር<input
+                      type="tel"
+                      name="confessor-phone"
+                      placeholder="+251 9XXXXXXXX ወይም 7XXXXXXXX"
+                  /></label>
+                  <div class="divider">የአደጋ ጊዜ ተጠሪ መረጃ</div>
+                  <label>የአደጋ ጊዜ ተጠሪ ስም<input name="emergency-name" /></label>
+                  <label
+                    >በመካከል ያለው ግንኙነት<input name="emergency-relationship"
+                  /></label>
+                  <label
+                    >የአደጋ ጊዜ ተጠሪ ስልክ<input
+                      type="tel"
+                      name="emergency-phone"
+                      placeholder="+251 9XXXXXXXX ወይም 7XXXXXXXX"
+                  /></label>
+                </div>
+                <button class="save personal-save" type="button">
+                  Update Personal Info
+                </button>
+              </form>
+            </div>
+          </section>
+          <!-- Source dates use an Ethiopian calendar picker. Its conversion and dynamic option lists were not captured. -->
+          <section id="address" class="tab-panel" hidden>
+            <div class="card">
+              <header class="card-head">
+                <h2>Address Information</h2>
+                <p>Manage your address details and contact information.</p>
+              </header>
+              <form class="form-body" onsubmit="return false;">
+                <div class="grid">
+                  <label
+                    >Country <span class="req">*</span
+                    ><input name="country" required placeholder="Enter country"
+                  /></label>
+                  <label
+                    >City <span class="req">*</span
+                    ><select name="city" required>
+                      <option value="">Select city</option>
+                      <option>አዲስ አበባ</option>
+                      <option>ባህር ዳር</option>
+                    </select></label
+                  >
+                  <label
+                    >Sub City<select name="sub-city">
+                      <option value="">Select sub city</option>
+                    </select></label
+                  >
+                  <label
+                    >Woreda<input name="woreda" placeholder="Enter woreda"
+                  /></label>
+                  <label
+                    >Sefer<input name="sefer" placeholder="Enter sefer"
+                  /></label>
+                  <label
+                    >House Number<input
+                      name="house-number"
+                      placeholder="Enter house number"
+                  /></label>
+                  <label
+                    >Phone Number <span class="req">*</span
+                    ><input type="tel" name="address-phone" disabled
+                  /></label>
+                  <label
+                    >Secondary Phone Number<input
+                      type="tel"
+                      name="secondary-phone"
+                      placeholder="Enter secondary phone number"
+                  /></label>
+                  <label
+                    >Email<input
+                      type="email"
+                      name="address-email"
+                      disabled
+                      placeholder="Enter email"
+                  /></label>
+                </div>
+                <button class="save" type="button">Save Address Info</button>
+              </form>
+            </div>
+          </section>
+          <section id="education" class="tab-panel" hidden>
+            <div class="card">
+              <header class="card-head">
+                <h2>የትምህርት መረጃዎች</h2>
+                <p>የትምህርት ደረጃዎችን እና ዝርዝሮችን ያስገቡ</p>
+              </header>
+              <div class="toolbar">
+                <button
+                  class="small-button"
+                  type="button"
+                  data-dialog="education-dialog"
+                >
+                  ＋ ትምህርት መረጃ
+                </button>
+              </div>
+              <div class="empty">
+                <div style="font-size: 28px">♧</div>
+                <strong>ምንም የትምህርት መረጃ አልተገኘም</strong
+                ><button
+                  type="button"
+                  class="small-button"
+                  data-dialog="education-dialog"
+                >
+                  ＋ የመጀመሪያ መረጃዎን ያክሉ
+                </button>
+              </div>
+              <div class="form-body">
+                <button class="save" type="button">
+                  Save Educational Info
+                </button>
+              </div>
+            </div>
+          </section>
+          <section id="spiritual" class="tab-panel" hidden>
+            <div class="card">
+              <header class="card-head">
+                <h2>የመንፈሳዊ ትምህርት መረጃዎች</h2>
+                <p>የመንፈሳዊ ትምህርት ዝርዝሮችን እና ልምዶችን ያስገቡ</p>
+              </header>
+              <div class="toolbar">
+                <button
+                  class="small-button"
+                  type="button"
+                  data-dialog="spiritual-dialog"
+                >
+                  ＋ መንፈሳዊ ትምህርት መረጃ
+                </button>
+              </div>
+              <div class="empty">
+                <div style="font-size: 28px">▤</div>
+                <strong>ምንም የመንፈሳዊ ትምህርት መረጃ አልተገኘም</strong
+                ><button
+                  type="button"
+                  class="small-button"
+                  data-dialog="spiritual-dialog"
+                >
+                  ＋ የመጀመሪያ መረጃዎን ያክሉ
+                </button>
+              </div>
+              <div class="form-body">
+                <button class="save" type="button">
+                  Save Spiritual Education Info
+                </button>
+              </div>
+            </div>
+          </section>
+          <section id="professional" class="tab-panel" hidden>
+            <div class="card">
+              <header class="card-head">
+                <h2>የሥራ መረጃዎች</h2>
+                <p>የሥራ ዝርዝሮችን እና ሙያዊ ልምዶችን ያስገቡ</p>
+              </header>
+              <div class="toolbar">
+                <button
+                  class="small-button"
+                  type="button"
+                  data-dialog="professional-dialog"
+                >
+                  ＋ የሥራ መረጃ
+                </button>
+              </div>
+              <div class="empty">
+                <div style="font-size: 28px">▣</div>
+                <strong>ምንም የሥራ መረጃ አልተገኘም</strong
+                ><button
+                  type="button"
+                  class="small-button"
+                  data-dialog="professional-dialog"
+                >
+                  ＋ የመጀመሪያ መረጃዎን ያክሉ
+                </button>
+              </div>
+              <div class="form-body">
+                <button class="save" type="button">
+                  Save Professional Info
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <!-- Dialog field labels and option lists should be checked against the source. The original Professional Add control failed twice. -->
+    <dialog id="education-dialog">
+      <h2>አዲስ የትምህርት መረጃ (Add Education)</h2>
+      <form onsubmit="return false;">
+        <div class="grid">
+          <label
+            >የትምህርት ደረጃ<select name="education-level">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>ዲፕሎማ</option>
+              <option>ማስተርስ ዲግሪ</option>
+              <option>ፒ.ኤች.ዲ</option>
+              <option>መጀመሪያ ደረጃ (1–8)</option>
+              <option>ሁለተኛ ደረጃ (9–12)</option>
+              <option>ዲግሪ</option>
+              <option>10+</option>
+            </select></label
+          >
+          <label
+            >የትምህርት ዘርፍ<select name="education-field">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>No Formal Education</option>
+              <option>Primary School</option>
+              <option>Middle School</option>
+              <option>High School</option>
+              <option>Secondary School</option>
+              <option>Vocational Certificate</option>
+              <option>Associate Degree</option>
+              <option>Bachelor's Degree</option>
+              <option>Master's Degree</option>
+              <option>Doctoral Degree</option>
+              <option>Professional Degree</option>
+              <option>Postdoctoral Studies</option>
+              <option>Accounting</option>
+              <option>Agriculture</option>
+              <option>Anthropology</option>
+              <option>Archaeology</option>
+              <option>Architecture</option>
+              <option>Art History</option>
+              <option>Astronomy</option>
+              <option>Biochemistry</option>
+              <option>Biology</option>
+              <option>Biomedical Science</option>
+              <option>Biotechnology</option>
+              <option>Business Administration</option>
+              <option>Chemical Engineering</option>
+              <option>Chemistry</option>
+              <option>Civil Engineering</option>
+              <option>Classical Studies</option>
+              <option>Communication</option>
+              <option>Computer Engineering</option>
+              <option>Computer Science</option>
+              <option>Creative Writing</option>
+              <option>Criminal Justice</option>
+              <option>Culinary Arts</option>
+              <option>Dance</option>
+              <option>Data Science</option>
+              <option>Dentistry</option>
+              <option>Design</option>
+              <option>Drama</option>
+              <option>Earth Sciences</option>
+              <option>Economics</option>
+              <option>Education</option>
+              <option>Electrical Engineering</option>
+              <option>Engineering</option>
+              <option>English Literature</option>
+              <option>Environmental Science</option>
+              <option>Fashion Design</option>
+              <option>Film Studies</option>
+              <option>Finance</option>
+              <option>Fine Arts</option>
+              <option>Food Science</option>
+              <option>Forestry</option>
+              <option>French</option>
+              <option>Geography</option>
+              <option>Geology</option>
+              <option>German</option>
+              <option>Graphic Design</option>
+              <option>Health Sciences</option>
+              <option>History</option>
+              <option>Hospitality Management</option>
+              <option>Human Resources</option>
+              <option>Industrial Design</option>
+              <option>Information Technology</option>
+              <option>International Relations</option>
+              <option>Journalism</option>
+              <option>Law</option>
+              <option>Linguistics</option>
+              <option>Marine Biology</option>
+              <option>Marketing</option>
+              <option>Mathematics</option>
+              <option>Mechanical Engineering</option>
+              <option>Medicine</option>
+              <option>Microbiology</option>
+              <option>Music</option>
+              <option>Nursing</option>
+              <option>Nutrition</option>
+              <option>Pharmacy</option>
+              <option>Philosophy</option>
+              <option>Physics</option>
+              <option>Political Science</option>
+              <option>Psychology</option>
+              <option>Public Health</option>
+              <option>Religious Studies</option>
+              <option>Social Work</option>
+              <option>Sociology</option>
+              <option>Software Engineering</option>
+              <option>Spanish</option>
+              <option>Sports Science</option>
+              <option>Statistics</option>
+              <option>Teaching</option>
+              <option>Theater Arts</option>
+              <option>Theology</option>
+              <option>Urban Planning</option>
+              <option>Veterinary Science</option>
+              <option>Web Development</option>
+              <option>Zoology</option>
+              <option>Agroeconomics</option>
+              <option>Automotive metrology</option>
+              <option>Hydraulic Engineering</option>
+              <option>Video Editing</option>
+              <option>Medical Laboratory</option>
+              <option>Film Making</option>
+              <option>Photography and Cinimatology</option>
+              <option>Hotel Operation</option>
+              <option>Management</option>
+              <option>Masonry</option>
+              <option>Welding</option>
+              <option>Sign Language and Deaf Culture</option>
+              <option>Survey</option>
+              <option>Leather Goods</option>
+              <option>Auto Mechanic</option>
+              <option>Cooking Food</option>
+              <option>Construction Management Engineering</option>
+              <option>Child Care</option>
+              <option>Hotel Management</option>
+              <option>Automotive Technology</option>
+              <option>Sanitary</option>
+            </select></label
+          >
+          <label class="full"
+            >የትምህርት ተቋም<select name="education-institution">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>Addis Continental Public Health Institute</option>
+              <option>Admas University</option>
+              <option>Africa Beza College</option>
+              <option>Africa Health Science College</option>
+              <option>Alpha University College</option>
+              <option>Alkan Health Science College</option>
+              <option>Atlas Health College</option>
+              <option>Ayer Tena Health Science College</option>
+              <option>Belay Zeleke Health College</option>
+              <option>Ben Meskerem College</option>
+              <option>Bethel Medical College</option>
+              <option>Biya College</option>
+              <option>Blue Nile College</option>
+              <option>Central Health College</option>
+              <option>Chilalo Health Science and Technology College</option>
+              <option>CPU Business and Computer Technology College</option>
+              <option>Dandi Boru College</option>
+              <option>Dangila Andinet Health Science College</option>
+              <option>Debub Ethiopia College</option>
+              <option>Durman College</option>
+              <option>
+                Dynamic International University College(Andinet International
+                University College)
+              </option>
+              <option>ECUSTA Higher Learning Institute</option>
+              <option>Ethio Lence College</option>
+              <option>Ethiopian Adventist College</option>
+              <option>Ethiopis Distance Education College</option>
+              <option>Fekede Egzi College</option>
+              <option>Finote Selam College</option>
+              <option>Fura College</option>
+              <option>Gabist College</option>
+              <option>Gage College</option>
+              <option>Gambi College of Medical Science</option>
+              <option>Genius- Land</option>
+              <option>Gofa College</option>
+              <option>Hamlin College of Midwifery</option>
+              <option>Harambe College</option>
+              <option>Harar Agro Technical and Technology College</option>
+              <option>Harar Health Science College</option>
+              <option>Hawassa Health Science College</option>
+              <option>Hayat Medical College</option>
+              <option>Hayome Medical College</option>
+              <option>
+                HiLCoE School of Computer Science and Technology College
+              </option>
+              <option>Hope College</option>
+              <option>Infolink College</option>
+              <option>International Leadership Institute</option>
+              <option>
+                International Leadership Institute (in collaboration with
+                University of Greenwich (UK))
+              </option>
+              <option>Joint Vision College</option>
+              <option>Kea Med Medical College</option>
+              <option>Lead Star International Academy</option>
+              <option>Lucy College</option>
+              <option>Medco Bio-Medical College</option>
+              <option>Mekane Yesus Management and Leadership College</option>
+              <option>Micro Business College</option>
+              <option>Microlink Information Technology College</option>
+              <option>Mishquen College</option>
+              <option>Myungsang Medical College</option>
+              <option>National College</option>
+              <option>New Generation University College</option>
+              <option>New Global Vision College</option>
+              <option>New Millenium College</option>
+              <option>Nile College</option>
+              <option>Omega Health College</option>
+              <option>Oromiya Public Service College</option>
+              <option>Paradise Valley College</option>
+              <option>PESC Information Systems College</option>
+              <option>Pharma Health Science College</option>
+              <option>Poly Institute of Technology</option>
+              <option>Rhobot Medical College</option>
+              <option>Rift Valley University</option>
+              <option>Royal College</option>
+              <option>Sante Medical College</option>
+              <option>Seamless College of Distance Education</option>
+              <option>Selam Nursing College</option>
+              <option>Selhom School of Nursing</option>
+              <option>Sheba University College</option>
+              <option>Soloda Health and Technology College</option>
+              <option>SRI SAI College</option>
+              <option>St. Lideta Health Science College</option>
+              <option>St. Mary University</option>
+              <option>Summit College</option>
+              <option>Tech Zone Engineering and Business College</option>
+              <option>Top College</option>
+              <option>Tropical Health College</option>
+              <option>Unity University</option>
+              <option>Universal Medical College</option>
+              <option>US College</option>
+              <option>Victory College</option>
+              <option>Western Star College</option>
+              <option>
+                Yardstick International College of Distance Education
+              </option>
+              <option>Zemen development and management college</option>
+              <option>Zion College</option>
+              <option>AA SCI. &amp; TECH UNIVERSITY</option>
+              <option>Adama science &amp; technology University</option>
+              <option>Addis Ababa University</option>
+              <option>Adigrat University</option>
+              <option>Ambo University</option>
+              <option>Arba Minch University</option>
+              <option>Arsi University</option>
+              <option>ASOSSA UNIVERSITY</option>
+              <option>Axum University</option>
+              <option>Bahir Dar University</option>
+              <option>BONGA UNIVERSITY</option>
+              <option>BULE HORRA UNIVERSITY</option>
+              <option>DEBARK UNIVERSITY</option>
+              <option>Debrebirhan University</option>
+              <option>Debremarkos University</option>
+              <option>DEBRETABOR UNIVERSITY</option>
+              <option>DEMBI DOLO UNIVERSITY</option>
+              <option>Dilla University</option>
+              <option>Dire Dawa University</option>
+              <option>Gambella University</option>
+              <option>Gondar University</option>
+              <option>Haramaya University</option>
+              <option>Hawassa University</option>
+              <option>INJIBARA UNIVERSITY</option>
+              <option>Kotebe Metropolitan University</option>
+              <option>Jigjiga University</option>
+              <option>Jimma University</option>
+              <option>JINKA UNIVERSITY</option>
+              <option>Kebri Dehar University</option>
+              <option>Meda Welabu University</option>
+              <option>Mekelle University</option>
+              <option>MEKIDELA AMBA UNIVERSITY</option>
+              <option>METU UNIVERSITY</option>
+              <option>Mizan-Tepi University</option>
+              <option>Oda Bultum</option>
+              <option>RAYA UNIVERSITY</option>
+              <option>Selale University</option>
+              <option>Semera University</option>
+              <option>WACHAMO UNIVERSITY</option>
+              <option>Welketie UNIVERSITY</option>
+              <option>WERABE UNIVERSITY</option>
+              <option>Wolayita Sodo University</option>
+              <option>Woldiya University</option>
+              <option>Wollega University</option>
+              <option>Wollo University</option>
+              <option>Tegbared Polytechnic College</option>
+              <option>A.A technical college</option>
+              <option>Queens College</option>
+              <option>Entoto Polytechnic College</option>
+              <option>Addis Ababa Medical College</option>
+              <option>Creative Training Center</option>
+              <option>Endrias Film College</option>
+              <option>Tom Photography and Videography Training</option>
+              <option>Damat College</option>
+              <option>Abebech Gobena</option>
+              <option>Line Ethiopia</option>
+              <option>Debre Berhan Teacher Training College</option>
+              <option>American School of Technology</option>
+              <option>Hewan Fashion Design School</option>
+              <option>Meserak Polytechnic College</option>
+              <option>Menelik Health Science College</option>
+              <option>American college of technology (ACT)</option>
+            </select></label
+          >
+          <label
+            >ትምህርት የጀመሩበት ቀን<input name="education-start" type="date"
+          /></label>
+          <label
+            >ትምህርት ያቋረጡበት ቀን<input name="education-end" type="date"
+          /></label>
+          <label class="full"
+            ><input
+              type="checkbox"
+              name="education-present"
+              style="
+                display: inline;
+                width: auto;
+                height: auto;
+                margin-right: 6px;
+              "
+            />እስከ አሁን (Till Present)</label
+          >
+        </div>
+        <div class="actions">
+          <button type="button" class="small-button" data-close>
+            ሰርዝ (Cancel)</button
+          ><button type="button" class="small-button primary" data-close>
+            አስቀምጥ (Save)
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="spiritual-dialog">
+      <h2>አዲስ የመንፈሳዊ ትምህርት መረጃ (Add Spiritual Education)</h2>
+      <form onsubmit="return false;">
+        <div class="grid">
+          <label
+            >መንፈሳዊ ትምህርት<select name="spiritual-education">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>ዲቁና</option>
+              <option>ቅስና</option>
+              <option>ቅኔ</option>
+              <option>ዘማሪ</option>
+            </select></label
+          >
+          <label
+            >መንፈሳዊ ትምህርት የተማሩበት አጥቢያ / ገዳም<select name="spiritual-place">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>የሰዋስወ ብርሃን ቅዱስ ጳውሎስ መንፈሳዊ ኮሌጅ</option>
+              <option>ቅድስት ስላሴ ዩኒቨርሲቲ</option>
+              <option>
+                ቀጨኔ ደብረ ሰላም መድኃኔዓለም እና ደብረ ትጉሃን ቅዱስ ገብርኤል አብያተ ክርስቲያናት ጉባኤ ቤት
+              </option>
+            </select></label
+          >
+          <label
+            >ትምህርት የጀመሩበት ቀን<input name="spiritual-start" type="date"
+          /></label>
+          <label
+            >ትምህርት ያቋረጡበት ቀን<input name="spiritual-end" type="date"
+          /></label>
+          <label
+            >መንፈሳዊ ማዕረጉን የሰጡት<select name="spiritual-teacher">
+              <option value="">አንዱን ይምረጡ</option>
+              <option>ብፁዕ አቡነ አትናቴዎስ</option>
+              <option>ብፁዕ አቡነ ማትያስ</option>
+              <option>ብፁዕ አቡነ ቄርሎስ</option>
+              <option>ብፁዕ አቡነ ቀውስጦስ</option>
+              <option>ብፁዕ አቡነ ቶማስ</option>
+              <option>ብፁዕ አቡነ አረጋዊ ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ታዴዎስ</option>
+              <option>ብፁዕ አቡነ ፊልጶስ</option>
+              <option>ብፁዕ አቡነ ኤጵፋንዮስ</option>
+              <option>ብፁዕ አቡነ ጎርጎርዮስ</option>
+              <option>ብፁዕ አቡነ ጴጥሮስ</option>
+              <option>ብፁዕ አቡነ ኤርምያስ ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ኢሳይያስ</option>
+              <option>ብፁዕ አቡነ ዮናስ</option>
+              <option>ብፁዕ አቡነ እስጢፋኖስ</option>
+              <option>ብፁዕ አቡነ ኤልያስ</option>
+              <option>ብፁዕ አቡነ እንድርያስ</option>
+              <option>ብፁዕ አቡነ ሙሴ</option>
+              <option>ብፁዕ አቡነ ስምዖን ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ዮሴፍ</option>
+              <option>ብፁዕ አቡነ ሕዝቅኤል</option>
+              <option>ብፁዕ አቡነ ዲዮስቆሮስ</option>
+              <option>ብፁዕ አቡነ ሳሙኤል ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ዳንኤል</option>
+              <option>ብፁዕ አቡነ አብርሃም</option>
+              <option>ብፁዕ አቡነ ያሬድ</option>
+              <option>ብፁዕ አቡነ ሔኖክ</option>
+              <option>ብፁዕ አቡነ ቀሌምንጦስ</option>
+              <option>ብፁዕ አቡነ ዕንባቆም</option>
+              <option>ብፁዕ አቡነ መቃርዮስ</option>
+              <option>ብፁዕ አቡነ ማቴዎስ ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ሰላማ</option>
+              <option>ብፁዕ አቡነ ሳዊሮስ</option>
+              <option>ብፁዕ አቡነ ማርቆስ</option>
+              <option>ብፁዕ አቡነ እንጦንስ</option>
+              <option>ብፁዕ አቡነ ፋኑኤል ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ያዕቆብ</option>
+              <option>ብፁዕ አቡነ ዲሜጥሮስ</option>
+              <option>ብፁዕ አቡነ ሉቃስ</option>
+              <option>ብፁዕ አቡነ ናትናኤል</option>
+              <option>ብፁዕ አቡነ ኤልሳዕ</option>
+              <option>ብፁዕ አቡነ ገብርኤል</option>
+              <option>ብፁዕ አቡነ ጢሞቴዎስ ሊቀ ጳጳስ</option>
+              <option>ብፁዕ አቡነ ኤፍሬም</option>
+              <option>ብፁዕ አቡነ ገሪማ ሊቀ ጳጳስ</option>
+            </select></label
+          >
+        </div>
+        <div class="actions">
+          <button type="button" class="small-button" data-close>
+            ሰርዝ (Cancel)</button
+          ><button type="button" class="small-button primary" data-close>
+            አስቀምጥ (Save)
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="professional-dialog">
+      <div
+        style="
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        "
+      >
+        <h2>Professional Information</h2>
+        <button
+          type="button"
+          class="small-button"
+          aria-label="Close dialog"
+          data-close
+        >
+          &times;
+        </button>
+      </div>
+      <p>
+        The source Add control failed to open. Professional fields could not be
+        captured.
+      </p>
+      <p>
+        <strong
+          >Estimated fields below — not verified against the source.</strong
+        >
+      </p>
+      <div class="grid">
+        <label
+          >Occupation or profession<input name="estimated-occupation"
+        /></label>
+        <label
+          >Employer or organization<input name="estimated-employer"
+        /></label>
+        <label>Job title or role<input name="estimated-role" /></label>
+        <label>Work location<input name="estimated-work-location" /></label>
+        <label
+          >Start date<input name="estimated-work-start" type="date"
+        /></label>
+        <label>End date<input name="estimated-work-end" type="date" /></label
+        ><label class="full"
+          ><input
+            type="checkbox"
+            name="estimated-current-work"
+            style="
+              display: inline;
+              width: auto;
+              height: auto;
+              margin-right: 6px;
+            "
+          />
+          Currently working here</label
+        >
+      </div>
+      <div class="actions">
+        <button type="button" class="small-button" data-close>Close</button
+        ><button
+          type="button"
+          class="small-button primary"
+          id="professional-add"
+        >
+          Add
+        </button>
+      </div>
+    </dialog>
+    <script>
+      document.querySelectorAll("[data-tab]").forEach((button) =>
+        button.addEventListener("click", () => {
+          document
+            .querySelectorAll("[data-tab]")
+            .forEach((b) => b.classList.toggle("active", b === button));
+          document.querySelectorAll(".tab-panel").forEach((panel) => {
+            panel.hidden = panel.id !== button.dataset.tab;
+          });
+        }),
+      );
+      document
+        .querySelectorAll("[data-dialog]")
+        .forEach((button) =>
+          button.addEventListener("click", () =>
+            document.getElementById(button.dataset.dialog).showModal(),
+          ),
+        );
+      document
+        .querySelectorAll("[data-close]")
+        .forEach((button) =>
+          button.addEventListener("click", () =>
+            button.closest("dialog").close(),
+          ),
+        );
+      document
+        .getElementById("professional-add")
+        .addEventListener("click", () => {
+          const dialog = document.getElementById("professional-dialog");
+          const fields = [...dialog.querySelectorAll("input")];
+          if (
+            !fields.some((field) =>
+              field.type === "checkbox" ? field.checked : field.value.trim(),
+            )
+          ) {
+            fields[0].focus();
+            return;
+          }
+          const entry = document.createElement("div");
+          entry.style.cssText =
+            "margin:16px;padding:16px;border:1px solid #ddd;border-radius:8px";
+          const heading = document.createElement("strong");
+          heading.textContent = "Temporary preview — not saved";
+          entry.append(heading);
+          fields.forEach((field) => {
+            const value =
+              field.type === "checkbox"
+                ? field.checked
+                  ? "Yes"
+                  : ""
+                : field.value.trim();
+            if (value) {
+              const row = document.createElement("p");
+              row.textContent =
+                field.closest("label").textContent.trim() + ": " + value;
+              entry.append(row);
+            }
+            if (field.type === "checkbox") field.checked = false;
+            else field.value = "";
+          });
+          const empty = document.querySelector("#professional .empty");
+          empty.before(entry);
+          empty.style.display = "none";
+          dialog.close();
+        });
+    </script>
+  </body>
+</html>

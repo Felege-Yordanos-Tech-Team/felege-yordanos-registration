@@ -1,0 +1,6 @@
+{
+  "name": "ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት — Member Registration Portal",
+  "description": "Bilingual member registration portal (1972–2019 E.C.) and administration console for የቦሌ ደብረ ሳሌም መድኃኔዓለም መጥምቁ ቅዱስ ዮሐንስ ወአቡነ አረጋዊ ካቴድራል ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት (EOTC).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
