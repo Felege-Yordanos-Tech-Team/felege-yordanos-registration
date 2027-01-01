@@ -908,7 +908,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </section>
           ) : null}
-          <div className={activeView === 'staff' ? 'hidden' : ''}>
+          <div className={activeView === 'staff' ? 'hidden' : 'space-y-6'}>
           {/* Dark Emerald Greeting Banner */}
           <section className="emerald-hero-gradient relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-md sm:px-8">
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
