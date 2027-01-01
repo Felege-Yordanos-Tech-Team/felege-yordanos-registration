@@ -1,5 +1,4 @@
 allowBuilds:
-  '@google/genai': false
   '@tailwindcss/oxide': false
   protobufjs: false
   re2: false

@@ -9,7 +9,6 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
-  ChevronLeft,
   ChevronRight,
   Clock,
   Download,
@@ -108,7 +107,7 @@ export function AdminConsole() {
   const [gubaeFilter, setGubaeFilter] = useState<'All' | 'yes' | 'no' | 'not_sure'>('All');
   const [onlyUnverified, setOnlyUnverified] = useState(false);
   const [page, setPage] = useState(1);
-  const pageSize = 5;
+  const [pageSize, setPageSize] = useState(5);
 
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(null);
   const [adminDocNumber, setAdminDocNumber] = useState('');
@@ -154,6 +153,7 @@ export function AdminConsole() {
       gubaeFilter,
       onlyUnverified,
       page,
+      pageSize,
     ]
   );
 
@@ -1026,33 +1026,47 @@ export function AdminConsole() {
 
               {/* Pagination */}
               {totalPages >= 1 && (
-                <div className="flex flex-col gap-3 border-t border-parchment-border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 border-t border-parchment-border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-ink-muted tabular-nums">
-                    {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} / {total} records
+                    Showing {total} total records
                   </span>
-                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                    <label htmlFor="rows-per-page" className="text-ink-muted">
+                      Rows per page
+                    </label>
+                    <select
+                      id="rows-per-page"
+                      value={pageSize}
+                      onChange={(event) => {
+                        setPageSize(Number(event.target.value));
+                        setPage(1);
+                      }}
+                      className="h-10 rounded-md border border-parchment-rule bg-white px-3 text-sm font-medium text-ink outline-none transition-colors hover:border-maroon focus:border-maroon"
+                    >
+                      {[5, 10, 20, 50].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="ml-2 whitespace-nowrap text-ink tabular-nums">
+                      Page {page} of {totalPages}
+                    </span>
                     <button
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => p - 1)}
-                      aria-label="Previous page"
-                      title="Previous page"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-parchment-rule text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-10 rounded-md border border-parchment-rule bg-white px-3.5 font-medium text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:bg-parchment/40 disabled:text-ink-muted"
                     >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      Previous
                     </button>
-                    <span className="min-w-20 px-2 text-center font-medium text-ink-muted tabular-nums">
-                      {page} / {totalPages}
-                    </span>
                     <button
                       type="button"
                       disabled={page >= totalPages}
                       onClick={() => setPage((p) => p + 1)}
-                      aria-label="Next page"
-                      title="Next page"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-parchment-rule text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-10 rounded-md border border-maroon bg-white px-3.5 font-medium text-maroon transition-colors hover:bg-maroon-tint disabled:cursor-not-allowed disabled:border-parchment-rule disabled:bg-parchment/40 disabled:text-ink-muted"
                     >
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      Next
                     </button>
                   </div>
                 </div>
