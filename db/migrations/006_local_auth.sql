@@ -39,17 +39,22 @@ with check (current_setting('app.auth_internal', true) = '1');
 
 create or replace function public.local_auth_lookup(p_email text)
 returns table (user_id uuid, email text, password_hash text, active boolean)
-language sql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
+begin
+  perform set_config('app.auth_internal', '1', true);
+  return query
   select c.user_id, c.email, c.password_hash, sp.active
     from public.auth_credentials c
     join public.staff_profiles sp on sp.user_id = c.user_id
-   where c.email = lower(btrim(p_email))
+   where c.email = lower(btrim(p_email));
+end;
 $$;
 
 create or replace function public.local_auth_create_session(p_user_id uuid, p_token_hash text, p_expires_at timestamptz)
 returns void
-language plpgsql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
 begin
+  perform set_config('app.auth_internal', '1', true);
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'Invalid session token hash';
   end if;
@@ -66,7 +71,10 @@ $$;
 
 create or replace function public.local_auth_get_session(p_token_hash text)
 returns table (user_id uuid, email text, expires_at timestamptz)
-language sql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
+begin
+  perform set_config('app.auth_internal', '1', true);
+  return query
   select s.user_id, c.email, s.expires_at
     from public.auth_sessions s
     join public.auth_credentials c on c.user_id = s.user_id
@@ -74,23 +82,28 @@ language sql security definer set search_path = public set row_security = on set
    where s.token_hash = p_token_hash
      and s.revoked_at is null
      and s.expires_at > timezone('utc', now())
-     and sp.active
+     and sp.active;
+end;
 $$;
 
 create or replace function public.local_auth_revoke_session(p_token_hash text)
 returns void
-language sql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
+begin
+  perform set_config('app.auth_internal', '1', true);
   update public.auth_sessions
      set revoked_at = coalesce(revoked_at, timezone('utc', now()))
-   where token_hash = p_token_hash
+   where token_hash = p_token_hash;
+end;
 $$;
 
 create or replace function public.local_auth_revoke_user_sessions(p_user_id uuid)
 returns integer
-language plpgsql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
 declare
   v_count integer;
 begin
+  perform set_config('app.auth_internal', '1', true);
   update public.auth_sessions
      set revoked_at = coalesce(revoked_at, timezone('utc', now()))
    where user_id = p_user_id and revoked_at is null;
@@ -107,10 +120,11 @@ create or replace function public.super_admin_create_staff(
   p_roles public.staff_role[]
 )
 returns void
-language plpgsql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
 declare
   v_email text := lower(btrim(p_email));
 begin
+  perform set_config('app.auth_internal', '1', true);
   if not public.current_user_is_super_admin() then
     raise exception using errcode = '42501', message = 'super_admin role required';
   end if;
@@ -141,8 +155,9 @@ $$;
 
 create or replace function public.super_admin_deactivate_staff(p_user_id uuid, p_reason text default null)
 returns void
-language plpgsql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
 begin
+  perform set_config('app.auth_internal', '1', true);
   if not public.current_user_is_super_admin() then
     raise exception using errcode = '42501', message = 'super_admin role required';
   end if;

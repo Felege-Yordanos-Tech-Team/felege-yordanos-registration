@@ -52,3 +52,9 @@ Added an in-modal member edit flow for staff users who can access `/admin`. The 
 Member records currently use the browser `localStorage` repository. The edit flow is therefore suitable for the current local/mock member data path, but it is not a server-enforced authorization boundary. Before production member data is served from Postgres, add an authenticated member API/database function that allows active staff to edit general fields and keeps Admin-Only Fields restricted to super admins.
 
 The patch passed final review for the current local/mock scope and is ready for commit. Production member editing still requires a server/API-backed member repository with database authorization.
+
+## Neon migration compatibility fix
+
+Updated `db/migrations/006_local_auth.sql`, `db/migrations/007_local_auth_hardening.sql`, and `db/neon-schema.sql` so the local-auth functions set `app.auth_internal` inside their function bodies instead of using a custom `SET` clause. This avoids Neon SQLSTATE `42501` permission errors while preserving the internal RLS policy behavior.
+
+Verification: `git diff --check` passed. The Neon migration should be rerun against the production owner connection after the previously failed transaction; no destructive reset is required.

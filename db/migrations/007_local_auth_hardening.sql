@@ -1,8 +1,9 @@
 -- Harden local auth function privileges and make deactivation revoke sessions atomically.
 create or replace function public.super_admin_deactivate_staff(p_user_id uuid, p_reason text default null)
 returns void
-language plpgsql security definer set search_path = public set row_security = on set app.auth_internal = '1' as $$
+language plpgsql security definer set search_path = public set row_security = on as $$
 begin
+  perform set_config('app.auth_internal', '1', true);
   if not public.current_user_is_super_admin() then
     raise exception using errcode = '42501', message = 'super_admin role required';
   end if;
