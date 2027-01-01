@@ -28,6 +28,7 @@ import {
   type CustomOptionFieldKey,
 } from '@/lib/reference-data';
 import { memberRepository } from '@/lib/repository';
+import { createBrowserSupabaseClient } from '@/lib/supabase/browser';
 import type {
   AdminStats,
   CustomOptionRecord,
@@ -37,8 +38,6 @@ import type {
 import { FormField, inputBaseClass } from './FormField';
 import { LogoPlaceholder } from './LogoPlaceholder';
 import { SearchableCombobox } from './SearchableCombobox';
-
-const ADMIN_SESSION_KEY = 'felege_yordanos_admin_ui_preview_unlocked';
 
 function getReferenceOptionsForField(field: CustomOptionFieldKey): readonly string[] {
   switch (field) {
@@ -60,7 +59,7 @@ function getReferenceOptionsForField(field: CustomOptionFieldKey): readonly stri
 }
 
 export function AdminConsole() {
-  const [unlocked, setUnlocked] = useState(false);
+  const [unlocked] = useState(true);
   const [demoEmail, setDemoEmail] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -105,15 +104,6 @@ export function AdminConsole() {
       arr.push(y);
     }
     return arr;
-  }, []);
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      if (window.sessionStorage.getItem(ADMIN_SESSION_KEY) === '1') {
-        setUnlocked(true);
-      }
-    }, 0);
-    return () => window.clearTimeout(id);
   }, []);
 
   const currentFilter: MemberFilter = useMemo(
@@ -307,15 +297,13 @@ export function AdminConsole() {
       setLoginError('እባክዎ ኢሜይል ከ160 ፊደላት አያስበልጡ / Email too long.');
       return;
     }
-    window.sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
-    setUnlocked(true);
   };
 
   const handleSignOut = () => {
-    window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
-    setUnlocked(false);
     setSelectedMember(null);
-    setDemoEmail('');
+    void createBrowserSupabaseClient().auth.signOut().finally(() => {
+      window.location.assign('/auth/sign-in?next=/admin');
+    });
   };
 
   /* ---------------- DEMO Login Gate Screen ---------------- */

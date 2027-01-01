@@ -60,10 +60,10 @@ export default function WelcomePage() {
 
               <div className="mt-7 flex flex-col items-center gap-3 sm:flex-row">
                 <Link
-                  href="/register"
+                  href="/auth/sign-in?next=/register"
                   className="inline-flex min-h-[52px] items-center justify-center gap-2.5 rounded-lg bg-gold px-8 py-3 text-base font-bold text-ink shadow-sm transition-colors hover:bg-gold-soft"
                 >
-                  <span>{hasDraft ? 'ምዝገባ ቀጥል / Continue Draft' : 'ምዝገባ ጀምር'}</span>
+                  <span>{hasDraft ? 'የሠራተኛ መግቢያ / Staff Sign-in' : 'የሠራተኛ መግቢያ / Staff Sign-in'}</span>
                   <ArrowRight className="h-5 w-5" aria-hidden="true" />
                 </Link>
               </div>
