@@ -6,6 +6,22 @@ Updated: 2027-01-01
 
 This branch replaces the former hosted database/auth integration with Neon Postgres, Neon Object Storage, and Neon Managed Auth. The existing mock UI/repository is intentionally not wired to the new data layer; that is outside this stop point.
 
+## Latest completed task
+
+- Removed the saved-draft notice and its unused local draft detection from the public welcome page.
+- Allowed the public `/assets` subtree through the Neon Auth proxy so the official logo JPEG is served instead of being replaced by the welcome-page HTML.
+- Made the shared logo rendering use explicit responsive sizing, contained image fit, and direct local delivery; the emblem is visible in the header and hero.
+
+Verification for this task:
+
+- Browser check at `http://localhost:3000/`: the emblem renders in the hero and the unfinished-draft notice is absent.
+- `pnpm exec tsc --noEmit --incremental false`: passed when run in isolation after the build.
+- `pnpm lint`: passed with two existing `@next/next/no-img-element` warnings in `components/AdminConsole.tsx` and `components/RegistrationWizard.tsx`.
+- `pnpm build`: passed.
+- Direct and optimized logo asset requests both returned `200 image/jpeg`.
+
+Recommended next task: begin the separately scoped Phase 3 registration-wizard and admin-console integration with Neon data.
+
 ## Completed
 
 - Created the reversible `neon-migration` branch.

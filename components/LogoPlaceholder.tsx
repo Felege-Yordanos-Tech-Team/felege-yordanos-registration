@@ -32,8 +32,8 @@ export function LogoPlaceholder({
   size = 'sm',
   tone = 'on-dark',
 }: LogoPlaceholderProps) {
-  const px = size === 'lg' ? 112 : 44;
-  const sizeClass = size === 'lg' ? 'h-24 w-24 sm:h-28 sm:w-28' : 'h-10 w-10 sm:h-11 sm:w-11';
+  const px = size === 'lg' ? 112 : 48;
+  const sizeClass = size === 'lg' ? 'h-24 w-24 sm:h-28 sm:w-28' : 'h-11 w-11 sm:h-12 sm:w-12';
   const ringClass =
     tone === 'on-dark'
       ? 'ring-2 ring-gold-soft/90 bg-white shadow-md'
@@ -49,8 +49,10 @@ export function LogoPlaceholder({
         width={px}
         height={px}
         priority={size === 'lg'}
+        unoptimized
         referrerPolicy="no-referrer"
-        className="h-full w-full rounded-full object-cover"
+        sizes={size === 'lg' ? '(min-width: 640px) 112px, 96px' : '(min-width: 640px) 48px, 44px'}
+        className="h-full w-full rounded-full bg-white object-contain"
       />
     </div>
   );
