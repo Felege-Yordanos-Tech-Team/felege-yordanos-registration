@@ -1,4 +1,3 @@
-import { SAMPLE_MEMBERS } from './mock-data';
 import {
   FIELD_LIMITS,
   normalizeOptionText,
@@ -59,6 +58,9 @@ export function createEmptyDraft(): RegistrationDraft {
     },
     address: {
       country: 'Ethiopia',
+      locationId: '',
+      region: '',
+      zone: '',
       city: '',
       cityUnverified: false,
       subCity: '',
@@ -86,17 +88,21 @@ function isBrowser(): boolean {
 }
 
 function readStoredMembers(): MemberRecord[] {
-  if (!isBrowser()) return structuredClone(SAMPLE_MEMBERS);
+  if (!isBrowser()) return [];
   try {
     const raw = window.localStorage.getItem(MEMBERS_STORAGE_KEY);
-    if (!raw) {
-      window.localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(SAMPLE_MEMBERS));
-      return structuredClone(SAMPLE_MEMBERS);
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as MemberRecord[];
-    return Array.isArray(parsed) ? parsed : structuredClone(SAMPLE_MEMBERS);
+    if (!Array.isArray(parsed)) return [];
+    const realOnly = parsed.filter(
+      (m) => !String(m?.referenceCode ?? '').startsWith('FY-SAMPLE-')
+    );
+    if (realOnly.length !== parsed.length) {
+      window.localStorage.setItem(MEMBERS_STORAGE_KEY, JSON.stringify(realOnly));
+    }
+    return realOnly;
   } catch {
-    return structuredClone(SAMPLE_MEMBERS);
+    return [];
   }
 }
 
@@ -281,6 +287,9 @@ class MockMemberRepository implements MemberRepository {
       address: {
         ...draft.address,
         country: clamp(draft.address.country, FIELD_LIMITS.country),
+        locationId: clamp(draft.address.locationId ?? '', FIELD_LIMITS.addressShort),
+        region: clamp(draft.address.region ?? '', FIELD_LIMITS.country),
+        zone: clamp(draft.address.zone ?? '', FIELD_LIMITS.country),
         city: clamp(draft.address.city, FIELD_LIMITS.customOption),
         subCity: clamp(draft.address.subCity, FIELD_LIMITS.customOption),
         woreda: clamp(draft.address.woreda, FIELD_LIMITS.addressShort),
