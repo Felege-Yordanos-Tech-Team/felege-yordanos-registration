@@ -568,7 +568,7 @@ begin
     update public.login_rate_limits set window_started_at = v_now, attempts = 1, blocked_until = null where key_hash = p_key_hash;
     return true;
   end if;
-  if v_row.attempts >= 5 then
+  if v_row.attempts >= 3 then
     update public.login_rate_limits set blocked_until = v_now + interval '15 minutes' where key_hash = p_key_hash;
     return false;
   end if;

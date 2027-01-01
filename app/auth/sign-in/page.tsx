@@ -1,6 +1,12 @@
-import { ArrowRight, Lock, Mail } from 'lucide-react';
+import { redirect } from 'next/navigation';
+import { ArrowRight, Mail } from 'lucide-react';
 import { LogoPlaceholder } from '@/components/LogoPlaceholder';
+import { PasswordInput } from '@/components/PasswordInput';
+import { getStaffContext } from '@/lib/authz';
+import { SCHOOL_INFO } from '@/lib/reference-data';
 import { signIn } from './actions';
+
+export const dynamic = 'force-dynamic';
 
 export default async function SignInPage({
   searchParams,
@@ -8,26 +14,34 @@ export default async function SignInPage({
   searchParams: Promise<{ error?: string; next?: string; reset?: string }>;
 }) {
   const params = await searchParams;
-  const nextPath = params.next?.startsWith('/') && !params.next.startsWith('//') ? params.next : '/register';
+  const nextPath = params.next?.startsWith('/') && !params.next.startsWith('//') ? params.next : '/admin';
+  const staff = await getStaffContext();
+  if (staff) redirect(nextPath);
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md items-center px-4 py-10">
-      <div className="w-full overflow-hidden rounded-2xl border border-parchment-border bg-surface shadow-lg ring-1 ring-gold/20">
-        {/* Sacred emerald header */}
-        <div className="emerald-hero-gradient relative border-b-2 border-gold/70 px-6 py-7 text-center text-white">
-          <div className="flex flex-col items-center">
-            <LogoPlaceholder size="lg" tone="on-dark" />
-            <h1 className="mt-3.5 text-xl font-bold tracking-tight text-white">
-              Staff sign-in
-            </h1>
-            <p className="mt-1 text-xs text-parchment/85">
-              Log in to fill the data
-            </p>
-          </div>
-        </div>
+    <main className="mx-auto flex min-h-dvh max-w-4xl items-center px-4 py-8 sm:px-6 sm:py-12">
+      <div className="grid w-full grid-cols-1 overflow-hidden rounded-2xl border border-parchment-border bg-surface shadow-lg ring-1 ring-gold/20 md:grid-cols-2">
+        {/* Left side: Sacred emerald branding panel */}
+        <section className="emerald-hero-gradient relative flex flex-col items-center justify-center border-b-2 border-gold/70 px-6 py-8 text-center text-white md:border-b-0 md:border-r-2 md:px-8 md:py-12">
+          <LogoPlaceholder size="lg" tone="on-dark" />
+          <h2 className="mt-5 text-balance text-lg font-bold leading-relaxed text-white sm:text-xl">
+            {SCHOOL_INFO.shortNameAm}
+          </h2>
+          <p className="mt-2 max-w-xs text-xs leading-relaxed text-parchment/85">
+            {SCHOOL_INFO.shortNameEn}
+          </p>
+          <p className="mt-5 text-xs font-medium text-gold-soft">
+            የሰንበት ትምህርት ቤቱ አባላት ምዝገባና ዳሽቦርድ ፖርታል
+          </p>
+        </section>
 
-        {/* Form body */}
-        <form action={signIn} className="space-y-5 p-6 sm:p-8">
+        {/* Right side: Sign-in form */}
+        <form action={signIn} className="flex flex-col justify-center space-y-5 p-6 sm:p-8 md:p-10">
+          <div>
+            <h1 className="text-xl font-bold text-maroon">Staff sign-in</h1>
+            <p className="mt-1 text-xs text-ink-muted">Log in to fill the data</p>
+          </div>
+
           {params.error && (
             <p
               role="alert"
@@ -72,21 +86,7 @@ export default async function SignInPage({
             <label className="block text-sm font-semibold text-ink" htmlFor="password">
               Password
             </label>
-            <div className="relative">
-              <Lock
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                aria-hidden="true"
-              />
-              <input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="••••••••"
-                required
-                className="w-full rounded-lg border border-parchment-rule bg-white py-2.5 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/50 transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-              />
-            </div>
+            <PasswordInput />
           </div>
 
           <input type="hidden" name="next" value={nextPath} />
