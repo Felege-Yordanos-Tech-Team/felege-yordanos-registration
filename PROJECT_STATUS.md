@@ -8,6 +8,17 @@ This branch replaces the former hosted database/auth integration with Neon Postg
 
 ## Latest completed task
 
+- Updated the development script to invoke Next.js 16 with `--webpack`, matching the existing `webpack()` configuration and allowing `pnpm run dev` to start without the Turbopack configuration error.
+
+Verification for this task:
+
+- `pnpm run dev`: started successfully as `Next.js 16.5.3 (webpack)` and reached `Ready`; the server was stopped manually after startup verification.
+- `pnpm exec tsc --noEmit --incremental false`: passed when run in isolation after the build.
+- `pnpm lint`: passed with two existing `@next/next/no-img-element` warnings in `components/AdminConsole.tsx` and `components/RegistrationWizard.tsx`.
+- `pnpm build`: passed with webpack.
+
+## Previous completed task
+
 - Removed the saved-draft notice and its unused local draft detection from the public welcome page.
 - Allowed the public `/assets` subtree through the Neon Auth proxy so the official logo JPEG is served instead of being replaced by the welcome-page HTML.
 - Made the shared logo rendering use explicit responsive sizing, contained image fit, and direct local delivery; the emblem is visible in the header and hero.
