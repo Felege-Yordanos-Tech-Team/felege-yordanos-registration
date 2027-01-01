@@ -6,7 +6,7 @@ interface LogoPlaceholderProps {
   tone?: 'on-dark' | 'on-light';
 }
 
-const OFFICIAL_LOGO_SRC = '/assets/aistudio/photo_2026-12-13_11-56-15_13a2534b.jpg';
+const OFFICIAL_LOGO_SRC = '/assets/felege-yordanos-logo.jpg';
 
 /**
  * Restrained Ethiopian cross geometric mark (pure CSS, zero custom SVG paths).
