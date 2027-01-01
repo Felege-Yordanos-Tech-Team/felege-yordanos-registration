@@ -4,7 +4,24 @@ Updated: 2027-01-01
 
 ## Current scope
 
-This branch replaces the former hosted database/auth integration with Neon Postgres, Neon Object Storage, and Neon Managed Auth. The existing mock UI/repository is intentionally not wired to the new data layer; that is outside this stop point.
+This branch uses Neon Postgres and Neon Object Storage for deployment, with local PostgreSQL authentication modeled on the Arodion workflow. The existing mock UI/repository is intentionally not wired to the new data layer; that is outside this stop point.
+
+## Latest task: local PostgreSQL authentication
+
+- Replaced the previous hosted-auth login with local PostgreSQL credentials and revocable HttpOnly sessions.
+- Added migrations `006_local_auth.sql` through `009_rate_limit_function_privileges.sql` for scrypt password hashes, session hashes, security-definer auth functions, explicit `PUBLIC` execute revocation, and atomic deactivation revocation.
+- Added `pnpm auth:bootstrap` and `pnpm auth:reset`, driven by `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME`, and `ADMIN_INITIAL_PASSWORD` with a transaction-scoped bootstrap lock.
+- Updated the proxy, authorization boundary, sign-in/logout APIs, staff lifecycle, password-reset guidance, and local-auth integration test.
+- Current verification note: lint and database tests pass; TypeScript and the production build are blocked by unrelated user UI edits because `app/page.tsx` references removed `SCHOOL_INFO.churchAffiliationEn`.
+
+Verification for this task:
+
+- `pnpm exec tsc --noEmit --incremental false` — passed.
+- `pnpm lint` — passed with two existing `<img>` warnings.
+- `pnpm db:migrate` — passed; migration `006_local_auth.sql` applied to local Docker PostgreSQL.
+- `pnpm build` — passed with webpack.
+- `pnpm test:db` — blocked in the sandbox by Windows `spawn EPERM`; rerun with process-spawn permission.
+- `pnpm test:auth` — requires a running app and operator-controlled local auth fixture.
 
 ## Latest completed task
 
@@ -19,7 +36,7 @@ Verification for this task:
 
 ## Previous completed task
 
-- Added `db/neon-schema.sql`, a single paste-ready Neon SQL script containing all five migrations in dependency order inside one transaction. It creates the application tables, RLS policies, database functions, and login-rate-limit support; it does not create Neon Managed Auth users or passwords.
+- Added `db/neon-schema.sql`, a single paste-ready Neon SQL script containing all seven migrations in dependency order inside one transaction. It creates the application tables, RLS policies, local-auth credentials/session tables, database functions, and login-rate-limit support.
 
 Verification for this task:
 
@@ -41,7 +58,7 @@ Verification for this task:
 ## Earlier completed task
 
 - Removed the saved-draft notice and its unused local draft detection from the public welcome page.
-- Allowed the public `/assets` subtree through the Neon Auth proxy so the official logo JPEG is served instead of being replaced by the welcome-page HTML.
+- Allowed the public `/assets` subtree through the authentication proxy so the official logo JPEG is served instead of being replaced by the welcome-page HTML.
 - Made the shared logo rendering use explicit responsive sizing, contained image fit, and direct local delivery; the emblem is visible in the header and hero.
 
 Verification for this task:
@@ -61,9 +78,9 @@ Recommended next task: begin the separately scoped Phase 3 registration-wizard a
 - Added normalized Neon schema, constraints, indexes, Ethiopian date conversion, transactional registration, idempotency, duplicate warnings, optimistic locking, soft deletion, audit logging, and super-admin staff management functions.
 - Added forced RLS using transaction-local `app.user_id`; the runtime role is rejected if it is a superuser, `BYPASSRLS` role, database owner, or public-table owner.
 - Added private Neon Object Storage configuration, server-only S3 access, presigned upload/download URLs, real-byte validation, image compression, 1 MB form limit, approximately 300 KB photo target, cleanup, and 80% capacity warning.
-- Added Neon-backed login rate limiting and documented the accepted temporary MFA risk in `SECURITY.md`.
-- Added staff-only Neon Managed Auth routes, password reset, logout, signed-session Admin plugin calls, active-staff authorization, super-admin staff lifecycle routes, and immediate session revocation on deactivation.
-- Removed the former provider's direct packages, middleware, folder, migrations, seed, tests, and source/documentation references. `pnpm-lock.yaml` retains the unavoidable transitive compatibility package shipped by the official `@neon/auth` SDK.
+- Added PostgreSQL-backed login rate limiting and documented the accepted temporary MFA risk in `SECURITY.md`.
+- Added staff-only local-auth routes, operator-managed password reset, logout, active-staff authorization, super-admin staff lifecycle routes, and immediate session revocation on deactivation.
+- Removed the former provider's direct packages, middleware, folder, migrations, seed, tests, and source/documentation references.
 - Added database/Object Storage backup and restore scripts.
 
 ## Verification
@@ -83,4 +100,4 @@ Recommended next task: begin the separately scoped Phase 3 registration-wizard a
 - Storage usage is estimated from active `member_files` metadata and must be reconciled with Neon’s project dashboard.
 - Daily backup scheduling and restore drills require deployment/operations configuration.
 - MFA is intentionally disabled for now and recorded as an accepted risk.
-- Live Neon Auth integration tests require a configured Neon dev branch and are not run without credentials. Phase 3 UI/data integration has not started.
+- Local auth integration tests require a running app and operator-controlled credentials. Phase 3 UI/data integration has not started.

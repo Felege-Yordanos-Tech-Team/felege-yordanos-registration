@@ -1,9 +1,11 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 
 const { Client } = pg;
 const databaseUrl = process.env.DATABASE_URL;
+const migrationDatabaseUrl = process.env.MIGRATION_DATABASE_URL;
 const superAdminId = process.env.TEST_SUPER_ADMIN_ID ?? '00000000-0000-0000-0000-000000000001';
 const dataEntryId = process.env.TEST_DATA_ENTRY_ID ?? '00000000-0000-0000-0000-000000000002';
 let available = false;
@@ -85,6 +87,57 @@ test('deactivated staff loses database access immediately', async (t) => {
       `select public.super_admin_upsert_staff($1, $2, $3::public.staff_role[])`,
       [dataEntryId, 'Fake Data Entry', ['data_entry']],
     ));
+  }
+});
+
+test('deactivation revokes active local-auth sessions', async (t) => {
+  skipIfUnavailable(t);
+  if (!migrationDatabaseUrl) {
+    t.skip('MIGRATION_DATABASE_URL is required to create and clean up an auth fixture.');
+    return;
+  }
+  const userId = randomUUID();
+  const tokenHash = createHash('sha256').update(randomUUID()).digest('hex');
+  const owner = new Client({ connectionString: migrationDatabaseUrl });
+  await owner.connect();
+  try {
+    await owner.query('begin');
+    await owner.query(
+      `insert into public.staff_profiles (user_id, display_name, active) values ($1, 'Session Fixture', true)`,
+      [userId],
+    );
+    await owner.query(
+      `insert into public.auth_credentials (user_id, email, password_hash) values ($1, $2, $3)`,
+      [userId, `${userId}@example.test`, `scrypt$32768$8$1$${'a'.repeat(22)}$${'b'.repeat(86)}`],
+    );
+    await owner.query(
+      `insert into public.user_roles (user_id, role, active) values ($1, 'data_entry', true)`,
+      [userId],
+    );
+    await owner.query('commit');
+
+    await asUser(userId, (client) => client.query(
+      `select public.local_auth_create_session($1, $2, $3::timestamptz)`,
+      [userId, tokenHash, new Date(Date.now() + 60 * 60 * 1000).toISOString()],
+    ));
+    const active = await asUser(superAdminId, (client) => client.query(
+      `select * from public.local_auth_get_session($1)`, [tokenHash],
+    ));
+    assert.equal(active.rowCount, 1);
+
+    await asUser(superAdminId, (client) => client.query(
+      `select public.super_admin_deactivate_staff($1, $2)`, [userId, 'session revocation test'],
+    ));
+    const revoked = await asUser(superAdminId, (client) => client.query(
+      `select * from public.local_auth_get_session($1)`, [tokenHash],
+    ));
+    assert.equal(revoked.rowCount, 0);
+  } finally {
+    await owner.query('delete from public.auth_sessions where user_id = $1', [userId]).catch(() => undefined);
+    await owner.query('delete from public.auth_credentials where user_id = $1', [userId]).catch(() => undefined);
+    await owner.query('delete from public.user_roles where user_id = $1', [userId]).catch(() => undefined);
+    await owner.query('delete from public.staff_profiles where user_id = $1', [userId]).catch(() => undefined);
+    await owner.end();
   }
 });
 

@@ -81,3 +81,17 @@ export async function consumeLoginRateLimit(keyHash: string): Promise<boolean> {
     client.release();
   }
 }
+
+export async function queryAuth<T extends QueryResultRow>(
+  text: string,
+  values: unknown[] = [],
+): Promise<T[]> {
+  const client = await getPool().connect();
+  try {
+    await assertRestrictedRuntimeRole(client);
+    const result = await client.query<T>(text, values);
+    return result.rows;
+  } finally {
+    client.release();
+  }
+}

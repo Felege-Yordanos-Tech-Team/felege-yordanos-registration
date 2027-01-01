@@ -10,6 +10,8 @@
     "clean": "next clean",
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:seed": "node scripts/db/seed.mjs",
+    "auth:bootstrap": "node scripts/db/bootstrap-admin.mjs",
+    "auth:reset": "node scripts/db/reset-admin.mjs",
     "test:db": "node --test tests/db.integration.test.mjs",
     "test:auth": "node --test tests/auth.integration.test.mjs",
     "test:storage": "node --test tests/storage.integration.test.mjs"
@@ -19,7 +21,6 @@
     "@aws-sdk/s3-request-presigner": "^3.1200.0",
     "@google/genai": "^2.4.0",
     "@hookform/resolvers": "^5.2.1",
-    "@neon/auth": "^0.10.1",
     "@neon/config": "^1.20.2",
     "@neon/env": "^2.2.3",
     "@types/pg": "^8.23.1",

@@ -330,7 +330,7 @@ export function AdminConsole() {
               <span>ማስታወቂያ / Demo Mode Only</span>
             </p>
             <p className="mt-1 text-ink-muted">
-              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት <strong>Neon Managed Auth</strong> መገናኘት አለበት። MFA ለጊዜው አልተነቃም፤ ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
+              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት የአካባቢ PostgreSQL ማረጋገጫ መዋቀር አለበት። MFA ለጊዜው አልተነቃም፤ ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
             </p>
           </div>
 
