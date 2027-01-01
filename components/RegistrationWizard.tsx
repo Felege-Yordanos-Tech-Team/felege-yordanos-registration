@@ -474,7 +474,7 @@ export function RegistrationWizard() {
         }
       />
 
-      <main className="mx-auto max-w-4xl px-3.5 py-5 pb-28 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-4xl px-3.5 py-4 pb-36 sm:px-6 sm:py-8 sm:pb-28">
         {/* Inline Clear Data Confirmation (never uses window.confirm) */}
         {confirmClearOpen && (
           <div
@@ -512,16 +512,16 @@ export function RegistrationWizard() {
         {/* Heading & Progress Bar */}
         <div ref={formCardRef} className="mb-5 scroll-mt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="text-base font-bold text-maroon sm:text-xl">
+            <h1 className="text-lg font-bold leading-snug text-maroon sm:text-xl">
               የአባላት ምዝገባ ቅጽ{' '}
-              <span className="font-serif text-sm font-normal text-ink-muted sm:text-base">
+                <span className="font-serif text-sm font-normal text-ink-muted sm:text-base">
                 / Member Registration
               </span>
             </h1>
           </div>
 
           <div className="mt-3">
-            <div className="mb-1.5 flex items-center justify-between text-xs text-ink-muted">
+            <div className="mb-1.5 flex items-start justify-between gap-3 text-xs leading-relaxed text-ink-muted">
               <span className="font-semibold text-ink">
                 ደረጃ {currentStep} ከ {WIZARD_STEPS.length} — {activeMeta.labelAm} / {activeMeta.labelEn}
               </span>
@@ -583,8 +583,8 @@ export function RegistrationWizard() {
         </div>
 
         {/* White Form Card on Warm Parchment */}
-        <div className="rounded-lg border border-parchment-rule bg-white shadow-sm">
-          <div className="border-b border-parchment-border px-4 py-3.5 sm:px-8 sm:py-4">
+        <div className="rounded-xl border border-parchment-rule bg-white shadow-sm">
+          <div className="border-b border-parchment-border px-4 py-4 sm:px-8 sm:py-4">
             <h2 className="text-base font-bold text-ink sm:text-lg">
               {activeMeta.number}. {activeMeta.labelAm}{' '}
               <span className="font-serif text-sm font-normal text-ink-muted">
@@ -1653,7 +1653,7 @@ export function RegistrationWizard() {
           </div>
 
           {/* Sticky Bottom Navigation Bar — stays reachable above phone bottom edge without hiding keyboard inputs */}
-          <div className="sticky bottom-0 z-30 flex items-center justify-between gap-2.5 rounded-b-lg border-t border-parchment-border bg-white/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-8">
+          <div className="sticky bottom-0 z-30 flex items-center justify-between gap-2.5 rounded-b-xl border-t border-parchment-border bg-white/95 px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-6px_18px_rgba(19,43,39,0.06)] backdrop-blur-sm sm:px-8">
             <button
               type="button"
               disabled={currentStep === 1}
