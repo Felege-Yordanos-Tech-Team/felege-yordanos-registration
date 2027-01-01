@@ -1,5 +1,24 @@
 # Project Status
 
+## Current task: mobile registration stepper and file selection
+
+Updated the registration wizard for small screens so the stepper shows only the active step and the next step; the pair advances with the Next button. File inputs now reset after each selection so the same file can be chosen again, photo capture is mobile-friendly, and form-file validation/read errors are caught and displayed. The form-upload hint now matches the existing 1 MB validation limit.
+
+### Changed files
+
+- `components/RegistrationWizard.tsx` limits mobile step visibility, improves mobile photo/file input behavior, and reports file-read failures.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/RegistrationWizard.tsx`: passed with the existing `@next/next/no-img-element` warning.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack after the sandbox-only `spawn EPERM` retry.
+
+### Known limitation
+
+The public registration wizard currently uses the browser `localStorage` repository. It stores safe file metadata and small previews in the draft; it does not yet send the selected binary to the Neon Object Storage API. Real server-side file upload needs a separate API-backed registration task.
+
 ## Current task
 
 Added a super-admin-only Staff Accounts settings view in the admin console. Super admins can create additional staff users through the existing `POST /api/admin/staff` route without changing the database schema or authentication provider. The route now rejects malformed and unknown-role input, hashes before opening the database transaction, limits request size, and returns stable non-sensitive error messages.

@@ -322,20 +322,27 @@ export function RegistrationWizard() {
     if (!file) return;
     setFormFileError('');
     setFormFileStatus('ፋይሉ እየተፈተሸ ነው... / Checking file...');
-    const { error, detectedKind } = await validateFormUploadFile(file);
-    if (error || (detectedKind !== 'pdf' && detectedKind !== 'png' && detectedKind !== 'jpeg')) {
+    try {
+      const { error, detectedKind } = await validateFormUploadFile(file);
+      if (error || (detectedKind !== 'pdf' && detectedKind !== 'png' && detectedKind !== 'jpeg')) {
+        setFormFileStatus('');
+        setFormFileError(
+          error ?? 'PDF፣ PNG ወይም JPEG ፋይል ብቻ ይፈቀዳል / Only PDF, PNG, and JPEG files are allowed.'
+        );
+        return;
+      }
+      const meta = await readFormFileMeta(file, draft.id, detectedKind);
+      updateDraft((prev) => ({
+        ...prev,
+        personal: { ...prev.personal, formFile: meta },
+      }));
+      setFormFileStatus('ፋይሉ ተረጋግጧል / File verified');
+    } catch (err) {
       setFormFileStatus('');
       setFormFileError(
-        error ?? 'PDF፣ PNG ወይም JPEG ፋይል ብቻ ይፈቀዳል / Only PDF, PNG, and JPEG files are allowed.'
+        err instanceof Error ? err.message : 'The file could not be read on this device.'
       );
-      return;
     }
-    const meta = await readFormFileMeta(file, draft.id, detectedKind);
-    updateDraft((prev) => ({
-      ...prev,
-      personal: { ...prev.personal, formFile: meta },
-    }));
-    setFormFileStatus('ፋይሉ ተረጋግጧል / File verified');
   };
 
   const handleSubmit = async () => {
@@ -455,6 +462,10 @@ export function RegistrationWizard() {
 
   const activeMeta = WIZARD_STEPS[currentStep - 1];
   const progressPercent = Math.round((currentStep / WIZARD_STEPS.length) * 100);
+  const mobileStepNumbers =
+    currentStep < WIZARD_STEPS.length
+      ? [currentStep, currentStep + 1]
+      : [currentStep - 1, currentStep];
   const safePhotoPreview = isSafeImageDataUrl(draft.personal.photo?.previewDataUrl)
     ? draft.personal.photo!.previewDataUrl
     : undefined;
@@ -550,13 +561,14 @@ export function RegistrationWizard() {
               const isCurrent = step.number === currentStep;
               const isDone = step.number < currentStep;
               const canJump = step.number <= currentStep;
+              const showOnMobile = mobileStepNumbers.includes(step.number);
               return (
                 <button
                   key={step.key}
                   type="button"
                   disabled={!canJump}
                   onClick={() => goToStep(step.number)}
-                  className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`${showOnMobile ? 'flex' : 'hidden sm:flex'} min-h-[44px] shrink-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     isCurrent
                       ? 'border-maroon bg-maroon text-white'
                       : isDone
@@ -722,8 +734,13 @@ export function RegistrationWizard() {
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
+                      capture="environment"
                       aria-label="የግል ፎቶ / Personal photo"
-                      onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        void handlePhotoUpload(file);
+                      }}
                       className="sr-only"
                     />
                     {safePhotoPreview ? (
@@ -743,7 +760,7 @@ export function RegistrationWizard() {
                   </label>
 
                   <p className="mt-2.5 text-xs text-ink-muted">
-                    JPEG/PNG/WebP ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload
+                    JPEG/PNG/WebP ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload. iPhone HEIC is not supported; choose JPG/PNG.
                   </p>
                   {draft.personal.photo && (
                     <div className="mt-2">
@@ -1049,12 +1066,12 @@ export function RegistrationWizard() {
                     </select>
                   </FormField>
 
-                  {/* Form upload: content-verified PDF, PNG, JPEG only, max 10 MB */}
+                  {/* Form upload: content-verified PDF, PNG, JPEG only, max 1 MB */}
                   <FormField
                     id="form-file"
                     labelAm="ፎርም"
                     labelEn="Registration Form Upload"
-                    hint="PDF, PNG and JPEG only (verified by content) · ከፍተኛ መጠን 10 MB"
+                    hint="PDF, PNG and JPEG only (verified by content) · ከፍተኛ መጠን 1 MB"
                     error={formFileError}
                     fullWidth
                   >
@@ -1087,7 +1104,11 @@ export function RegistrationWizard() {
                             id="form-file"
                             type="file"
                             accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-                            onChange={(e) => handleFormFileUpload(e.target.files?.[0])}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.currentTarget.value = '';
+                              void handleFormFileUpload(file);
+                            }}
                             className="sr-only"
                           />
                         </label>
