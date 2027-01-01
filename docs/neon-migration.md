@@ -32,7 +32,14 @@ pnpm test:db
 
 `db:migrate` uses an advisory lock and records applied migration versions. It never drops tables. `db:seed` inserts only fake staff IDs and lookup data.
 
-For Neon, create the project in the target region, enable Object Storage, deploy `neon.ts`, create a direct migration connection and a separate restricted `app_runtime` role, then run the same migration and seed commands. Do not commit environment files or credentials.
+For production Neon, keep `DATABASE_URL` pointed at the restricted `app_runtime` role used by the running app. Run migrations separately with the direct owner/migration connection:
+
+```powershell
+$env:MIGRATION_DATABASE_URL = "<production direct owner connection string>"
+pnpm db:migrate
+```
+
+Do not point local development at a Neon development branch just to test Postgres, and do not use the production owner connection as the app's `DATABASE_URL`. Create the project in the target region, enable Object Storage, deploy `neon.ts`, create a direct migration connection and a separate restricted `app_runtime` role, then run the migration command above. Do not commit environment files or credentials.
 
 ## Files
 

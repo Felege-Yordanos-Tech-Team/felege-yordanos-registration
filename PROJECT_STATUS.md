@@ -8,6 +8,17 @@ This branch replaces the former hosted database/auth integration with Neon Postg
 
 ## Latest completed task
 
+- Verified the local-only Docker Postgres workflow and documented the production migration boundary. Local migrations, fake seed data, and the database integration suite now run against `localhost:55432`; Neon development Auth/database branches are not required for local Postgres testing.
+
+Verification for this task:
+
+- `docker compose ps`: local `gubaei-postgres-1` is healthy on `localhost:55432`.
+- `pnpm db:migrate` with local `MIGRATION_DATABASE_URL`: passed; migration `005_remove_mfa_requirement.sql` applied.
+- `pnpm db:seed`: passed; fake-data seed applied.
+- `pnpm test:db` with local `DATABASE_URL`: passed; 8 tests passed.
+
+## Previous completed task
+
 - Added `db/neon-schema.sql`, a single paste-ready Neon SQL script containing all five migrations in dependency order inside one transaction. It creates the application tables, RLS policies, database functions, and login-rate-limit support; it does not create Neon Managed Auth users or passwords.
 
 Verification for this task:
