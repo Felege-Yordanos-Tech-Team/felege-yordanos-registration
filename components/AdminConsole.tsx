@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Download,
@@ -18,6 +19,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  PanelLeft,
   Plus,
   Printer,
   RotateCcw,
@@ -70,6 +72,16 @@ function getReferenceOptionsForField(field: CustomOptionFieldKey): readonly stri
   }
 }
 
+function ProfileField({ label, value }: { label: string; value: React.ReactNode }) {
+  if (value === undefined || value === null || value === '') return null;
+  return (
+    <div>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="break-words">{value}</dd>
+    </div>
+  );
+}
+
 export function AdminConsole() {
   const [unlocked] = useState(true);
   const [demoEmail, setDemoEmail] = useState('');
@@ -109,6 +121,7 @@ export function AdminConsole() {
   const [rejectNoteMap, setRejectNoteMap] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string>('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [analyticsView, setAnalyticsView] = useState<'status' | 'gubae'>('status');
   const actionLockRef = useRef(false);
 
@@ -174,12 +187,14 @@ export function AdminConsole() {
     if (!selectedMember) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('print-member-open');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelectedMember(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.classList.remove('print-member-open');
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [selectedMember]);
@@ -389,6 +404,87 @@ export function AdminConsole() {
   const inactivePct = stats.total > 0 ? Math.round((stats.inactive / stats.total) * 100) : 0;
   const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
 
+  const printSelectedProfile = () => {
+    const profile = document.querySelector<HTMLElement>('.print-profile-sheet');
+    if (!profile) {
+      window.print();
+      return;
+    }
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      window.print();
+      return;
+    }
+
+    const styles = Array.from(document.head.querySelectorAll('link[rel="stylesheet"], style'))
+      .map((element) => element.outerHTML)
+      .join('');
+
+    printWindow.document.open();
+    printWindow.document.write(`
+      <!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <title>Member Profile</title>
+          ${styles}
+          <style>
+            @page { margin: 14mm; }
+            html, body { margin: 0; padding: 0; background: #fff; color: #132B27; }
+            body { font-family: Georgia, serif; }
+            .no-print { display: none !important; }
+            .print-profile-sheet {
+              display: block !important;
+              width: 100% !important;
+              max-width: none !important;
+              height: auto !important;
+              max-height: none !important;
+              min-height: 0 !important;
+              overflow: visible !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+            }
+            .print-profile-content {
+              display: block !important;
+              height: auto !important;
+              max-height: none !important;
+              overflow: visible !important;
+              flex: none !important;
+              padding: 8mm 0 0 !important;
+              background: #fff !important;
+            }
+            .print-only.print-profile-brand {
+              display: flex !important;
+              align-items: center;
+              gap: 12px;
+              border-bottom: 2px solid #185F55;
+              padding-bottom: 10px;
+            }
+            .print-profile-content section { break-inside: avoid; page-break-inside: avoid; }
+          </style>
+        </head>
+        <body>${profile.outerHTML}</body>
+      </html>
+    `);
+    printWindow.document.close();
+
+    const print = () => {
+      printWindow.focus();
+      printWindow.print();
+      window.setTimeout(() => printWindow.close(), 250);
+    };
+    const images = Array.from(printWindow.document.images);
+    if (images.length === 0 || images.every((image) => image.complete)) {
+      window.setTimeout(print, 150);
+    } else {
+      Promise.all(images.map((image) => new Promise<void>((resolve) => {
+        image.addEventListener('load', () => resolve(), { once: true });
+        image.addEventListener('error', () => resolve(), { once: true });
+      }))).then(() => window.setTimeout(print, 150));
+    }
+  };
+
   return (
     <div className="flex min-h-dvh">
       {/* Mobile sidebar backdrop */}
@@ -404,7 +500,7 @@ export function AdminConsole() {
       <aside
         className={`no-print emerald-pattern fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-gold/30 text-parchment transition-transform duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        } ${sidebarCollapsed ? 'lg:hidden' : ''}`}
       >
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -426,133 +522,42 @@ export function AdminConsole() {
           </button>
         </div>
 
-        <nav aria-label="Dashboard navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-          <div>
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-parchment/50">
-              Main / ዋና
-            </p>
-            <ul className="mt-2 space-y-1">
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetFilters();
-                    setSidebarOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                    statusFilter === 'All' && !onlyUnverified && gubaeFilter === 'All'
-                      ? 'bg-white/12 text-white ring-1 ring-white/15'
-                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
-                  }`}
-                >
-                  <LayoutDashboard className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                  <span>ዳሽቦርድ / Dashboard</span>
-                </button>
-              </li>
-              <li>
-                <Link
-                  href="/register"
-                  onClick={() => setSidebarOpen(false)}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
-                >
-                  <UserPlus className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                  <span>ምዝገባ / Registration</span>
-                </Link>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter('Inactive');
-                    setOnlyUnverified(false);
-                    setGubaeFilter('All');
-                    setPage(1);
-                    setSidebarOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                    statusFilter === 'Inactive'
-                      ? 'bg-white/12 text-white ring-1 ring-white/15'
-                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Clock className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                    <span>በማረጋገጫ ላይ / Pending</span>
-                  </span>
-                  {stats.inactive > 0 && (
-                    <span className="tabular-nums rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-gold-soft">
-                      {stats.inactive}
-                    </span>
-                  )}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOnlyUnverified(true);
-                    setStatusFilter('All');
-                    setGubaeFilter('All');
-                    setPage(1);
-                    setSidebarOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                    onlyUnverified
-                      ? 'bg-white/12 text-white ring-1 ring-white/15'
-                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <ShieldAlert className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                    <span>ያልተረጋገጡ / Unverified</span>
-                  </span>
-                  {stats.pendingUnverifiedOptions > 0 && (
-                    <span className="tabular-nums rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-gold-soft">
-                      {stats.pendingUnverifiedOptions}
-                    </span>
-                  )}
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGubaeFilter('yes');
-                    setStatusFilter('All');
-                    setOnlyUnverified(false);
-                    setPage(1);
-                    setSidebarOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
-                    gubaeFilter === 'yes'
-                      ? 'bg-white/12 text-white ring-1 ring-white/15'
-                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
-                  }`}
-                >
-                  <CalendarCheck className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                  <span>ጉባኤ / Gubae List</span>
-                </button>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-parchment/50">
-              Actions / ተግባራት
-            </p>
-            <ul className="mt-2 space-y-1">
-              <li>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
-                >
-                  <Download className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
-                  <span>CSV ላክ / Export CSV</span>
-                </button>
-              </li>
-            </ul>
-          </div>
+        <nav aria-label="Dashboard navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
+          <ul className="space-y-1">
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  resetFilters();
+                  setSidebarOpen(false);
+                }}
+                className="flex w-full items-center gap-3 rounded-lg bg-white/12 px-3 py-2.5 text-left text-sm font-medium text-white ring-1 ring-white/15 transition-colors"
+              >
+                <LayoutDashboard className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                <span>ዳሽቦርድ / Dashboard</span>
+              </button>
+            </li>
+            <li>
+              <Link
+                href="/register"
+                onClick={() => setSidebarOpen(false)}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
+              >
+                <UserPlus className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                <span>ምዝገባ / Registration</span>
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
+              >
+                <Download className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                <span>CSV ላክ / Export CSV</span>
+              </button>
+            </li>
+          </ul>
         </nav>
 
         <div className="border-t border-white/10 p-3">
@@ -580,6 +585,15 @@ export function AdminConsole() {
                 className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-parchment-border bg-white text-ink hover:bg-parchment lg:hidden"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((v) => !v)}
+                aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+                aria-pressed={!sidebarCollapsed}
+                className="hidden h-9 w-9 items-center justify-center rounded-lg border border-parchment-border bg-white text-ink-muted transition-colors hover:bg-parchment hover:text-ink lg:inline-flex"
+              >
+                <PanelLeft className="h-4 w-4" aria-hidden="true" />
               </button>
               <span className="hidden items-center gap-1.5 text-ink-muted sm:inline-flex">
                 <span>Portal</span>
@@ -862,141 +876,6 @@ export function AdminConsole() {
             </div>
           </section>
 
-        {/* Search & Filters */}
-        <section className="space-y-4 rounded-xl border border-parchment-border bg-surface p-4 shadow-xs sm:p-5">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="relative md:col-span-5">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                maxLength={120}
-                aria-label="Search members"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="በስም፣ በዶክ. ቁጥር ወይም በስልክ ፈልግ..."
-                className={`${inputBaseClass} pl-10`}
-              />
-            </div>
-
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive');
-                setPage(1);
-              }}
-              className={`${inputBaseClass} md:col-span-2`}
-            >
-              <option value="All">ሁኔታ፡ ሁሉም</option>
-              {REFERENCE_OPTIONS.status.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter by membership type"
-              value={membershipTypeFilter}
-              onChange={(e) => {
-                setMembershipTypeFilter(e.target.value);
-                setPage(1);
-              }}
-              className={`${inputBaseClass} md:col-span-3`}
-            >
-              <option value="">የአባልነት አይነት፡ ሁሉም</option>
-              {REFERENCE_OPTIONS.membershipType.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter by registration year cohort"
-              value={cohortYearFilter}
-              onChange={(e) => {
-                setCohortYearFilter(e.target.value ? Number(e.target.value) : '');
-                setPage(1);
-              }}
-              className={`${inputBaseClass} tabular-nums md:col-span-2`}
-            >
-              <option value="">ዓ.ም. / Year</option>
-              {cohortYears.map((y) => (
-                <option key={y} value={y}>
-                  {y} ዓ.ም.
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-3 border-t border-parchment-border pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-            <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center">
-              <select
-                aria-label="Filter by registration type"
-                value={registrationTypeFilter}
-                onChange={(e) => {
-                  setRegistrationTypeFilter(e.target.value);
-                  setPage(1);
-                }}
-                className={`${inputBaseClass} sm:w-auto`}
-              >
-                <option value="">የምዝገባ አይነት፡ ሁሉም</option>
-                {REFERENCE_OPTIONS.registrationType.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                aria-label="Filter by Gubae attendance"
-                value={gubaeFilter}
-                onChange={(e) => {
-                  setGubaeFilter(e.target.value as 'All' | 'yes' | 'no' | 'not_sure');
-                  setPage(1);
-                }}
-                className={`${inputBaseClass} sm:w-auto`}
-              >
-                <option value="All">ጉባኤ፡ ሁሉም</option>
-                {GUBAE_ATTENDANCE_OPTIONS.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    ጉባኤ፡ {g.labelAm} ({g.labelEn})
-                  </option>
-                ))}
-              </select>
-
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
-                <input
-                  type="checkbox"
-                  checked={onlyUnverified}
-                  onChange={(e) => {
-                    setOnlyUnverified(e.target.checked);
-                    setPage(1);
-                  }}
-                  className="h-5 w-5 shrink-0 accent-maroon"
-                />
-                <span>ያልተረጋገጡ አማራጮች ያላቸው ብቻ</span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-parchment-rule px-4 text-xs font-semibold text-maroon hover:bg-parchment"
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>ማጣሪያ አጽዳ / Reset</span>
-            </button>
-          </div>
-        </section>
-
         {/* Member Directory Table (Desktop) / Cards (Mobile) */}
         <section className="overflow-hidden rounded-xl border border-parchment-border bg-surface shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-parchment-border bg-parchment/40 px-4 py-3 text-xs text-ink-muted">
@@ -1035,26 +914,26 @@ export function AdminConsole() {
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-parchment-border bg-parchment/60 text-xs font-semibold text-ink-muted">
                     <tr>
+                      <th className="w-12 px-4 py-3">#</th>
                       <th className="px-4 py-3">ኮድ / ዶክ. ቁጥር</th>
                       <th className="px-4 py-3">ሙሉ ስም / Full Name</th>
                       <th className="px-4 py-3">ስልክ / Phone</th>
                       <th className="px-4 py-3">ምዝገባ ዓ.ም.</th>
                       <th className="px-4 py-3">የአባልነት አይነት</th>
-                      <th className="px-4 py-3">ሁኔታ / Status</th>
-                      <th className="px-4 py-3">ጉባኤ</th>
                       <th className="px-4 py-3 text-right">ድርጊት</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-parchment-border">
-                    {members.map((m) => {
+                    {members.map((m, idx) => {
+                      const rowNumber = (page - 1) * pageSize + idx + 1;
                       const unverifiedCount = m.customOptions.filter(
                         (o) => o.status === 'unverified'
                       ).length;
-                      const gubaeLabel = GUBAE_ATTENDANCE_OPTIONS.find(
-                        (o) => o.value === m.gubae.willAttend
-                      );
                       return (
                         <tr key={m.id} className="hover:bg-parchment/40">
+                          <td className="px-4 py-3 text-xs font-semibold text-ink-muted tabular-nums">
+                            {rowNumber}
+                          </td>
                           <td className="px-4 py-3 tabular-nums">
                             <div className="font-semibold text-ink">{m.documentNumber || '—'}</div>
                             <div className="text-xs text-ink-muted">{m.referenceCode}</div>
@@ -1080,23 +959,6 @@ export function AdminConsole() {
                           </td>
                           <td className="px-4 py-3 text-xs text-ink">
                             {m.membershipType || 'ያልተመደበ / Unassigned'}
-                          </td>
-                          <td className="px-4 py-3 text-xs font-semibold">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                m.status === 'Active'
-                                  ? 'bg-forest-tint text-forest'
-                                  : 'bg-gold-soft/70 text-gold-dark'
-                              }`}
-                            >
-                              {m.status}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-ink tabular-nums">
-                            {gubaeLabel ? gubaeLabel.labelAm : '—'}
-                            {m.gubae.willAttend === 'yes' && m.gubae.familyMembersCount > 0 && (
-                              <span className="text-ink-muted"> (+{m.gubae.familyMembersCount})</span>
-                            )}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <button
@@ -1164,26 +1026,33 @@ export function AdminConsole() {
 
               {/* Pagination */}
               {totalPages >= 1 && (
-                <div className="flex items-center justify-between border-t border-parchment-border px-4 py-3 text-xs">
+                <div className="flex flex-col gap-3 border-t border-parchment-border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-ink-muted tabular-nums">
-                    ገጽ {page} / {totalPages}
+                    {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} / {total} records
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
                     <button
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => p - 1)}
-                      className="min-h-[44px] rounded-md border border-parchment-rule px-4 font-medium disabled:opacity-40"
+                      aria-label="Previous page"
+                      title="Previous page"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-parchment-rule text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      ቀዳሚ
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </button>
+                    <span className="min-w-20 px-2 text-center font-medium text-ink-muted tabular-nums">
+                      {page} / {totalPages}
+                    </span>
                     <button
                       type="button"
                       disabled={page >= totalPages}
                       onClick={() => setPage((p) => p + 1)}
-                      className="min-h-[44px] rounded-md border border-parchment-rule px-4 font-medium disabled:opacity-40"
+                      aria-label="Next page"
+                      title="Next page"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-parchment-rule text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      ቀጣይ
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1196,7 +1065,7 @@ export function AdminConsole() {
       {/* Member Profile Viewer / Editor Drawer (Full-screen 100dvh on phones) */}
       {selectedMember && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-ink/50"
+          className="print-profile-overlay fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Member profile details"
@@ -1204,22 +1073,43 @@ export function AdminConsole() {
             if (e.target === e.currentTarget) setSelectedMember(null);
           }}
         >
-          <div className="flex h-[100dvh] w-full flex-col bg-white shadow-2xl sm:max-w-2xl">
-            <div className="no-print flex shrink-0 items-start justify-between gap-3 border-b border-parchment-border bg-parchment px-4 py-3.5 sm:px-5 sm:py-4">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-ink-muted tabular-nums">
-                  {selectedMember.referenceCode}
-                  {selectedMember.isSampleData && ' · Sample Placeholder'}
-                </p>
-                <h2 className="truncate text-base font-bold text-maroon sm:text-lg">
-                  {selectedMember.account.name} {selectedMember.account.fatherName}{' '}
-                  {selectedMember.personal.grandfatherName}
-                </h2>
+          <div className="print-profile-sheet flex h-[calc(100dvh-1.5rem)] max-h-[92dvh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:h-[92dvh] sm:max-w-4xl">
+            <div className="print-only print-profile-brand">
+              <LogoPlaceholder size="sm" tone="on-light" />
+              <div>
+                <h1>ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት</h1>
+                <p>Member Profile</p>
+              </div>
+            </div>
+            <div className="no-print flex shrink-0 items-center justify-between gap-4 border-b border-parchment-border bg-white px-5 py-4 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-gold/60 bg-parchment">
+                  {safeSelectedPhoto ? (
+                    <img src={safeSelectedPhoto} alt="Member portrait" className="h-full w-full object-cover" />
+                  ) : (
+                    <LogoPlaceholder size="sm" tone="on-light" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted tabular-nums">
+                      {selectedMember.referenceCode}
+                      {selectedMember.isSampleData && ' · Sample Placeholder'}
+                    </p>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${selectedMember.status === 'Active' ? 'bg-forest-tint text-forest' : 'bg-gold-soft text-gold-dark'}`}>
+                      {selectedMember.status}
+                    </span>
+                  </div>
+                  <h2 className="truncate text-lg font-bold leading-tight text-ink sm:text-xl">
+                    {selectedMember.account.name} {selectedMember.account.fatherName}{' '}
+                    {selectedMember.personal.grandfatherName}
+                  </h2>
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={printSelectedProfile}
                   className="flex h-11 w-11 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink hover:bg-parchment"
                   aria-label="Print profile"
                 >
@@ -1236,9 +1126,9 @@ export function AdminConsole() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-6">
+            <div className="print-profile-content flex flex-1 flex-col overflow-y-auto bg-surface px-4 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 space-y-6">
               {/* Admin-Only Fields Section */}
-              <section className="space-y-4 rounded-lg border border-maroon/30 bg-maroon-tint/40 p-4">
+              <section className="no-print order-last space-y-4 rounded-xl border border-brand/20 bg-brand-tint/35 p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-maroon">
                   የአስተዳዳሪ ብቻ መረጃዎች / Admin-Only Fields
                 </h3>
@@ -1326,220 +1216,61 @@ export function AdminConsole() {
                 </div>
               </section>
 
-              {/* Unverified Custom Options Moderation */}
-              {selectedMember.customOptions.length > 0 && (
-                <section className="space-y-3 rounded-lg border border-gold bg-gold-soft/30 p-4">
-                  <h3 className="text-sm font-bold text-ink">
-                    አዲስ የተጨመሩ አማራጮች ግምገማ / Custom Option Review
-                  </h3>
-
-                  <ul className="space-y-3">
-                    {selectedMember.customOptions.map((opt) => {
-                      const meta = CUSTOM_OPTION_FIELD_META[opt.field];
-                      const existingList = getReferenceOptionsForField(opt.field);
-                      return (
-                        <li
-                          key={opt.id}
-                          className="space-y-2.5 rounded-md border border-parchment-rule bg-white p-3.5 text-xs"
-                        >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <div className="min-w-0 break-words">
-                              <span className="font-semibold text-ink">
-                                {meta.labelAm} / {meta.labelEn}:
-                              </span>{' '}
-                              <span className="font-bold text-maroon">
-                                &ldquo;{opt.normalizedValue}&rdquo;
-                              </span>
-                            </div>
-                            <span
-                              className={`font-semibold ${
-                                opt.status === 'approved'
-                                  ? 'text-forest'
-                                  : opt.status === 'rejected'
-                                    ? 'text-danger'
-                                    : opt.status === 'merged'
-                                      ? 'text-ink-muted'
-                                      : 'text-gold-dark'
-                              }`}
-                            >
-                              {opt.status === 'unverified'
-                                ? 'Unverified / ያልተረጋገጠ'
-                                : opt.status === 'approved'
-                                  ? 'Approved / ጸድቋል'
-                                  : opt.status === 'merged'
-                                    ? `Merged → ${opt.mergedInto}`
-                                    : 'Rejected / ውድቅ'}
-                            </span>
-                          </div>
-
-                          {opt.status === 'unverified' && (
-                            <div className="space-y-2.5 border-t border-parchment-border pt-2.5">
-                              {existingList.length > 0 && (
-                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                  <div className="sm:col-span-2">
-                                    <SearchableCombobox
-                                      id={`merge-${opt.id}`}
-                                      options={existingList}
-                                      value={mergeTargetMap[opt.id] ?? ''}
-                                      labelHint="ከነባር ጋር አዋህድ / Merge Target"
-                                      placeholder="ከነባር አማራጭ ጋር አዋህድ"
-                                      onChange={(val) =>
-                                        setMergeTargetMap((prev) => ({ ...prev, [opt.id]: val }))
-                                      }
-                                    />
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleResolveOption(opt, 'merge')}
-                                    className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-md border border-maroon px-3 py-2 text-xs font-semibold text-maroon hover:bg-maroon-tint"
-                                  >
-                                    <GitMerge className="h-4 w-4" aria-hidden="true" />
-                                    <span>Merge</span>
-                                  </button>
-                                </div>
-                              )}
-
-                              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleResolveOption(opt, 'approve')}
-                                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-forest px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
-                                >
-                                  <Check className="h-4 w-4" aria-hidden="true" />
-                                  <span>አጽድቅ / Approve</span>
-                                </button>
-                                <input
-                                  type="text"
-                                  maxLength={FIELD_LIMITS.reviewNote}
-                                  value={rejectNoteMap[opt.id] ?? ''}
-                                  onChange={(e) =>
-                                    setRejectNoteMap((prev) => ({
-                                      ...prev,
-                                      [opt.id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="የውድቅ ምክንያት (አማራጭ)"
-                                  className={`${inputBaseClass} sm:flex-1`}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleResolveOption(opt, 'reject')}
-                                  className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-danger px-4 py-2 text-xs font-semibold text-danger hover:bg-danger-tint"
-                                >
-                                  ውድቅ / Reject
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              )}
-
               {/* Photo & Form metadata */}
-              {(safeSelectedPhoto || selectedMember.personal.formFile) && (
-                <section className="flex flex-wrap items-center gap-4 border-b border-parchment-border pb-5">
-                  {safeSelectedPhoto && (
-                    <img
-                      src={safeSelectedPhoto}
-                      alt="Member portrait"
-                      className="h-20 w-20 rounded-full border border-parchment-rule object-cover"
-                    />
-                  )}
-                  {selectedMember.personal.formFile && (
-                    <div className="min-w-0 text-xs text-ink-muted break-words">
-                      <p className="font-semibold text-ink">
-                        የተሰቀለ ፎርም / Uploaded Form
-                      </p>
-                      <p>
-                        {selectedMember.personal.formFile.fileName} (
-                        {formatBytes(selectedMember.personal.formFile.sizeBytes)})
-                      </p>
-                      <p className="mt-0.5 text-[11px] opacity-80 break-all">
-                        Storage path: {selectedMember.personal.formFile.storagePath}
-                      </p>
-                    </div>
-                  )}
+              {selectedMember.personal.formFile && (
+                <section className="rounded-xl border border-parchment-border bg-white p-4 shadow-sm">
+                  <div className="min-w-0 text-xs text-ink-muted break-words">
+                    <p className="font-semibold text-ink">የተሰቀለ ፎርም / Uploaded Form</p>
+                    <p>
+                      {selectedMember.personal.formFile.fileName} (
+                      {formatBytes(selectedMember.personal.formFile.sizeBytes)})
+                    </p>
+                    <p className="mt-0.5 text-[11px] opacity-80 break-all">
+                      Storage path: {selectedMember.personal.formFile.storagePath}
+                    </p>
+                  </div>
                 </section>
               )}
 
               {/* Profile Details */}
-              <section className="space-y-2 border-b border-parchment-border pb-5">
+              <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-ink">የግል እና መገናኛ መረጃ / Personal & Contact</h3>
                 <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                  <div>
-                    <dt className="text-xs text-ink-muted">ማዕረግ / Title</dt>
-                    <dd>{selectedMember.personal.rank || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የእናት ሙሉ ስም / Mother</dt>
-                    <dd className="break-words">{selectedMember.personal.motherFullName || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የትውልድ ቀን / Birth Date</dt>
-                    <dd className="tabular-nums">
-                      {formatEthiopianDate(selectedMember.personal.birthDate, {
-                        includeGregorian: true,
-                      }) || '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የምዝገባ ቀን / Reg Date</dt>
-                    <dd className="tabular-nums">
-                      {formatEthiopianDate(selectedMember.personal.registrationDate, {
-                        includeGregorian: true,
-                      }) || '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የክርስትና ስም / Baptism Name</dt>
-                    <dd className="break-words">{selectedMember.personal.baptismName || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">ቤተክርስቲያን / Baptism Church</dt>
-                    <dd className="break-words">{selectedMember.personal.baptismChurch || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">ፆታ / Gender</dt>
-                    <dd>{selectedMember.personal.gender || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የጋብቻ ሁኔታ / Marital Status</dt>
-                    <dd>{selectedMember.personal.maritalStatus || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">ስልክ / Phone</dt>
-                    <dd className="tabular-nums">{selectedMember.account.phone}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">ኢሜይል / Email</dt>
-                    <dd className="break-all">{selectedMember.account.email || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የንስሐ አባት / Confessor</dt>
-                    <dd className="break-words">
-                      {selectedMember.personal.confessorName || '—'}{' '}
-                      {selectedMember.personal.confessorPhone && `(${selectedMember.personal.confessorPhone})`}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-ink-muted">የአደጋ ጊዜ ተጠሪ / Emergency</dt>
-                    <dd className="break-words">
-                      {selectedMember.personal.emergencyName || '—'}{' '}
-                      {selectedMember.personal.emergencyRelationship && `— ${selectedMember.personal.emergencyRelationship}`}{' '}
-                      {selectedMember.personal.emergencyPhone && `(${selectedMember.personal.emergencyPhone})`}
-                    </dd>
-                  </div>
+                  <ProfileField label="ማዕረግ / Title" value={selectedMember.personal.rank} />
+                  <ProfileField label="የእናት ሙሉ ስም / Mother" value={selectedMember.personal.motherFullName} />
+                  <ProfileField
+                    label="የትውልድ ቀን / Birth Date"
+                    value={formatEthiopianDate(selectedMember.personal.birthDate, { includeGregorian: true })}
+                  />
+                  <ProfileField
+                    label="የምዝገባ ቀን / Reg Date"
+                    value={formatEthiopianDate(selectedMember.personal.registrationDate, { includeGregorian: true })}
+                  />
+                  <ProfileField label="የክርስትና ስም / Baptism Name" value={selectedMember.personal.baptismName} />
+                  <ProfileField label="ቤተክርስቲያን / Baptism Church" value={selectedMember.personal.baptismChurch} />
+                  <ProfileField label="ፆታ / Gender" value={selectedMember.personal.gender} />
+                  <ProfileField label="የጋብቻ ሁኔታ / Marital Status" value={selectedMember.personal.maritalStatus} />
+                  <ProfileField label="የምዝገባ አይነት / Registration Type" value={selectedMember.personal.registrationType} />
+                  <ProfileField label="ስልክ / Phone" value={selectedMember.account.phone} />
+                  <ProfileField label="ኢሜይል / Email" value={selectedMember.account.email} />
+                  <ProfileField
+                    label="የንስሐ አባት / Confessor"
+                    value={[selectedMember.personal.confessorName, selectedMember.personal.confessorPhone && `(${selectedMember.personal.confessorPhone})`].filter(Boolean).join(' ')}
+                  />
+                  <ProfileField
+                    label="የአደጋ ጊዜ ተጠሪ / Emergency"
+                    value={[selectedMember.personal.emergencyName, selectedMember.personal.emergencyRelationship && `— ${selectedMember.personal.emergencyRelationship}`, selectedMember.personal.emergencyPhone && `(${selectedMember.personal.emergencyPhone})`].filter(Boolean).join(' ')}
+                  />
                 </dl>
               </section>
 
-              <section className="space-y-2 border-b border-parchment-border pb-5">
+              <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-ink">አድራሻ / Address</h3>
                 <p className="text-sm text-ink break-words">
                   {[
                     selectedMember.address.country,
+                    selectedMember.address.region && `ክልል: ${selectedMember.address.region}`,
+                    selectedMember.address.zone && `ዞን: ${selectedMember.address.zone}`,
                     selectedMember.address.city +
                       (selectedMember.address.cityUnverified ? ' (unverified)' : ''),
                     selectedMember.address.subCity &&
@@ -1558,53 +1289,72 @@ export function AdminConsole() {
                 )}
               </section>
 
-              <section className="space-y-2 border-b border-parchment-border pb-5">
-                <h3 className="text-sm font-bold text-ink">ትምህርት / Education</h3>
-                {selectedMember.education.length === 0 ? (
-                  <p className="text-xs text-ink-muted">ምንም አልተጨመረም</p>
-                ) : (
+              {selectedMember.education.length > 0 && (
+                <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-ink">ትምህርት / Education</h3>
                   <ul className="space-y-1.5 text-sm break-words">
                     {selectedMember.education.map((e) => (
                       <li key={e.id}>
                         <strong>{e.level || '—'}</strong> · {e.field || '—'} — {e.institution || '—'}
+                        {(e.startDate || e.endDate || e.tillPresent) && (
+                          <span className="mt-0.5 block text-xs text-ink-muted">
+                            {[
+                              e.startDate && `Start: ${formatEthiopianDate(e.startDate, { includeGregorian: true })}`,
+                              e.tillPresent ? 'Present' : e.endDate && `End: ${formatEthiopianDate(e.endDate, { includeGregorian: true })}`,
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
-                )}
-              </section>
+                </section>
+              )}
 
-              <section className="space-y-2 border-b border-parchment-border pb-5">
-                <h3 className="text-sm font-bold text-ink">መንፈሳዊ ትምህርት / Spiritual Education</h3>
-                {selectedMember.spiritual.length === 0 ? (
-                  <p className="text-xs text-ink-muted">ምንም አልተጨመረም</p>
-                ) : (
+              {selectedMember.spiritual.length > 0 && (
+                <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-ink">መንፈሳዊ ትምህርት / Spiritual Education</h3>
                   <ul className="space-y-1.5 text-sm break-words">
                     {selectedMember.spiritual.map((s) => (
                       <li key={s.id}>
                         <strong>{s.spiritualEducation || '—'}</strong> · {s.place || '—'}{' '}
                         {s.grantedBy && `(${s.grantedBy})`}
+                        {(s.startDate || s.endDate) && (
+                          <span className="mt-0.5 block text-xs text-ink-muted">
+                            {[
+                              s.startDate && `Start: ${formatEthiopianDate(s.startDate, { includeGregorian: true })}`,
+                              s.endDate && `End: ${formatEthiopianDate(s.endDate, { includeGregorian: true })}`,
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
-                )}
-              </section>
+                </section>
+              )}
 
-              <section className="space-y-2 border-b border-parchment-border pb-5">
-                <h3 className="text-sm font-bold text-ink">ሥራ / Professional</h3>
-                {selectedMember.professional.length === 0 ? (
-                  <p className="text-xs text-ink-muted">ምንም አልተጨመረም</p>
-                ) : (
+              {selectedMember.professional.length > 0 && (
+                <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
+                  <h3 className="text-sm font-bold text-ink">ሥራ / Professional</h3>
                   <ul className="space-y-1.5 text-sm break-words">
                     {selectedMember.professional.map((p) => (
                       <li key={p.id}>
                         <strong>{p.role || p.occupation || '—'}</strong> · {p.employer || '—'}
+                        {p.workLocation && ` · ${p.workLocation}`}
+                        {(p.startDate || p.endDate || p.currentlyWorking) && (
+                          <span className="mt-0.5 block text-xs text-ink-muted">
+                            {[
+                              p.startDate && `Start: ${formatEthiopianDate(p.startDate, { includeGregorian: true })}`,
+                              p.currentlyWorking ? 'Currently working' : p.endDate && `End: ${formatEthiopianDate(p.endDate, { includeGregorian: true })}`,
+                            ].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
-                )}
-              </section>
+                </section>
+              )}
 
-              <section className="space-y-2">
+              <section className="space-y-3 rounded-xl border border-parchment-border bg-white p-5 shadow-sm">
                 <h3 className="text-sm font-bold text-ink">ጉባኤ / Gubae</h3>
                 <p className="text-sm text-ink tabular-nums">
                   ተሳትፎ:{' '}
