@@ -1,19 +1,31 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowUpRight,
+  Bell,
+  CalendarCheck,
   Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   Download,
   Eye,
   GitMerge,
+  LayoutDashboard,
   Lock,
   LogOut,
+  Menu,
+  Plus,
   Printer,
   RotateCcw,
   Search,
   ShieldAlert,
+  UserCheck,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { buildMembersCsv, downloadCsvFile } from '@/lib/csv';
@@ -96,6 +108,8 @@ export function AdminConsole() {
   const [mergeTargetMap, setMergeTargetMap] = useState<Record<string, string>>({});
   const [rejectNoteMap, setRejectNoteMap] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string>('');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [analyticsView, setAnalyticsView] = useState<'status' | 'gubae'>('status');
   const actionLockRef = useRef(false);
 
   const cohortYears = useMemo(() => {
@@ -371,99 +385,485 @@ export function AdminConsole() {
   const safeSelectedPhoto = isSafeImageDataUrl(selectedMember?.personal.photo?.previewDataUrl)
     ? selectedMember!.personal.photo!.previewDataUrl
     : undefined;
+  const activePct = stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
+  const inactivePct = stats.total > 0 ? Math.round((stats.inactive / stats.total) * 100) : 0;
+  const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-parchment">
-      <header className="no-print emerald-pattern border-b-2 border-gold text-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div className="flex min-h-dvh">
+      {/* Mobile sidebar backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-ink/50 backdrop-blur-xs lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`no-print emerald-pattern fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-gold/30 text-parchment transition-transform duration-200 lg:static lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <LogoPlaceholder size="sm" tone="on-dark" />
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-bold sm:text-base">
-                የአስተዳዳሪ ዳሽቦርድ / Admin (Demo)
-              </h1>
-              <p className="truncate text-xs text-parchment/85">
-                UI Preview — Fake Sample Data Only · Real Auth Required
+              <p className="truncate text-sm font-bold text-white">ፈለገ ዮርዳኖስ</p>
+              <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-gold-soft/90">
+                Sunday School Portal
               </p>
             </div>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-md border border-gold bg-maroon-dark px-3 py-2 text-xs font-semibold text-white hover:bg-maroon-light sm:text-sm"
-            >
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>CSV<span className="hidden sm:inline"> ላክ</span></span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              aria-label="Lock demo admin"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-parchment/30 px-2.5 py-2 text-xs font-medium text-parchment hover:bg-maroon-dark sm:px-3"
-            >
-              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">ውጣ / Lock</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-parchment/80 hover:bg-white/10 lg:hidden"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-7xl space-y-5 px-3.5 py-5 sm:space-y-6 sm:px-6 sm:py-6">
-        {toast && (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-md border border-forest/30 bg-forest-tint px-4 py-3 text-sm font-medium text-forest"
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{toast}</span>
-          </div>
-        )}
-
-        {loadError && (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-md border border-danger/30 bg-danger-tint px-4 py-3 text-sm font-medium text-danger"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{loadError}</span>
-          </div>
-        )}
-
-        {/* Summary Stats (1 col on very small phones, 2 col on normal phones, 5 on desktop) */}
-        <section className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-lg border border-parchment-rule bg-white p-4">
-            <p className="text-xs text-ink-muted">ጠቅላላ አባላት / Total</p>
-            <p className="mt-1 text-2xl font-bold text-ink tabular-nums">{stats.total}</p>
-          </div>
-          <div className="rounded-lg border border-parchment-rule bg-white p-4">
-            <p className="text-xs text-ink-muted">Active / የተረጋገጡ</p>
-            <p className="mt-1 text-2xl font-bold text-forest tabular-nums">{stats.active}</p>
-          </div>
-          <div className="rounded-lg border border-parchment-rule bg-white p-4">
-            <p className="text-xs text-ink-muted">Inactive / በማረጋገጫ ላይ</p>
-            <p className="mt-1 text-2xl font-bold text-gold-dark tabular-nums">{stats.inactive}</p>
-          </div>
-          <div className="rounded-lg border border-parchment-rule bg-white p-4">
-            <p className="text-xs text-ink-muted">ያልተረጋገጡ አማራጮች</p>
-            <p className="mt-1 text-2xl font-bold text-gold-dark tabular-nums">
-              {stats.pendingUnverifiedOptions}
+        <nav aria-label="Dashboard navigation" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+          <div>
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-parchment/50">
+              Main / ዋና
             </p>
+            <ul className="mt-2 space-y-1">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetFilters();
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    statusFilter === 'All' && !onlyUnverified && gubaeFilter === 'All'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <LayoutDashboard className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>ዳሽቦርድ / Dashboard</span>
+                </button>
+              </li>
+              <li>
+                <Link
+                  href="/register"
+                  onClick={() => setSidebarOpen(false)}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
+                >
+                  <UserPlus className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>ምዝገባ / Registration</span>
+                </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter('Inactive');
+                    setOnlyUnverified(false);
+                    setGubaeFilter('All');
+                    setPage(1);
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    statusFilter === 'Inactive'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Clock className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                    <span>በማረጋገጫ ላይ / Pending</span>
+                  </span>
+                  {stats.inactive > 0 && (
+                    <span className="tabular-nums rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-gold-soft">
+                      {stats.inactive}
+                    </span>
+                  )}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOnlyUnverified(true);
+                    setStatusFilter('All');
+                    setGubaeFilter('All');
+                    setPage(1);
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    onlyUnverified
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                    <span>ያልተረጋገጡ / Unverified</span>
+                  </span>
+                  {stats.pendingUnverifiedOptions > 0 && (
+                    <span className="tabular-nums rounded-full bg-gold/25 px-2 py-0.5 text-[11px] font-bold text-gold-soft">
+                      {stats.pendingUnverifiedOptions}
+                    </span>
+                  )}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGubaeFilter('yes');
+                    setStatusFilter('All');
+                    setOnlyUnverified(false);
+                    setPage(1);
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    gubaeFilter === 'yes'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <CalendarCheck className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>ጉባኤ / Gubae List</span>
+                </button>
+              </li>
+            </ul>
           </div>
-          <div className="min-[360px]:col-span-2 rounded-lg border border-parchment-rule bg-white p-4 lg:col-span-1">
-            <p className="text-xs text-ink-muted">ጉባኤ አዎ (+ቤተሰብ)</p>
-            <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
-              {stats.gubaeYes}{' '}
-              <span className="text-sm font-normal text-ink-muted">
-                (+{stats.gubaeFamilyTotal})
+
+          <div>
+            <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-parchment/50">
+              Actions / ተግባራት
+            </p>
+            <ul className="mt-2 space-y-1">
+              <li>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-parchment/80 transition-colors hover:bg-white/8 hover:text-white"
+                >
+                  <Download className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>CSV ላክ / Export CSV</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </nav>
+
+        <div className="border-t border-white/10 p-3">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-parchment/85 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>ውጣ / Sign out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-30 border-b border-parchment-border bg-surface/90 backdrop-blur-xs">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5 text-xs sm:text-sm">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-parchment-border bg-white text-ink hover:bg-parchment lg:hidden"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <span className="hidden items-center gap-1.5 text-ink-muted sm:inline-flex">
+                <span>Portal</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Overview</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
-            </p>
+              <span className="truncate font-semibold text-ink">
+                Executive Dashboard
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2.5">
+              <Link
+                href="/register"
+                className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-deep sm:text-sm"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Add Member</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyUnverified((v) => !v);
+                  setPage(1);
+                }}
+                aria-label="Toggle unverified options filter"
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-parchment-border bg-white text-ink hover:bg-parchment"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {stats.pendingUnverifiedOptions > 0 && (
+                  <span className="tabular-nums absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    {stats.pendingUnverifiedOptions}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
-        </section>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+          {/* Dark Emerald Greeting Banner */}
+          <section className="emerald-hero-gradient relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-md sm:px-8">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-xs font-medium text-gold-soft/90">
+                  {SCHOOL_INFO.shortNameAm}
+                </p>
+                <h1 className="mt-1.5 text-xl font-bold tracking-tight text-white sm:text-2xl">
+                  እንኳን ደህና መጡ / <span className="text-gold-soft">Staff Dashboard</span>
+                </h1>
+                <p className="mt-1 text-xs text-parchment/80 sm:text-sm">
+                  Here&apos;s an overview of registered members, verification status, and Gubae participation.
+                </p>
+              </div>
+              <Link
+                href="/register"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-ink shadow-sm transition-colors hover:bg-gold-soft"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>ምዝገባ ጀምር / Register Member</span>
+              </Link>
+            </div>
+          </section>
+
+          {toast && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-forest/30 bg-forest-tint px-4 py-3 text-sm font-medium text-forest"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{toast}</span>
+            </div>
+          )}
+
+          {loadError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-tint px-4 py-3 text-sm font-medium text-danger"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{loadError}</span>
+            </div>
+          )}
+
+          {/* 4-Column Executive KPI Cards */}
+          <section aria-label="Dashboard analytics" className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-ink-muted">Total Members / ጠቅላላ አባላት</p>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-tint text-brand">
+                    <Users className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.total}</p>
+                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted">
+                  <span>All registered records</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-parchment-border border-b-2 border-b-brand bg-surface p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-ink-muted">Active / የተረጋገጡ</p>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-forest-tint text-forest">
+                    <UserCheck className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.active}</p>
+                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
+                  <span>{activePct}% verified members</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-ink-muted">Pending / በማረጋገጫ ላይ</p>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gold-soft/75 text-gold-dark">
+                    <Clock className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.inactive}</p>
+                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
+                  <span>{inactivePct}% awaiting review</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-ink-muted">Gubae Attendees / ጉባኤ</p>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-tint text-brand">
+                    <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">
+                  {stats.gubaeYes}{' '}
+                  <span className="text-base font-normal text-ink-muted">
+                    (+{stats.gubaeFamilyTotal})
+                  </span>
+                </p>
+                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
+                  <span>{stats.gubaeYes + stats.gubaeFamilyTotal} expected attendees</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+
+            {/* 2-Column Analytics Breakdown */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">Member Distribution</h2>
+                    <p className="text-xs text-ink-muted">
+                      Breakdown by verification status or Gubae attendance
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-parchment-border bg-parchment p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsView('status')}
+                      className={`rounded-md px-3 py-1.5 transition-colors ${
+                        analyticsView === 'status'
+                          ? 'bg-brand text-white shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      Status
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsView('gubae')}
+                      className={`rounded-md px-3 py-1.5 transition-colors ${
+                        analyticsView === 'gubae'
+                          ? 'bg-brand text-white shadow-xs'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      Gubae
+                    </button>
+                  </div>
+                </div>
+
+                {analyticsView === 'status' ? (
+                  <div className="mt-5 space-y-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink">Active / የተረጋገጡ</span>
+                        <span className="tabular-nums font-semibold text-forest">
+                          {stats.active} ({activePct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-parchment-deep">
+                        <div
+                          className="h-full rounded-full bg-forest transition-all"
+                          style={{ width: `${activePct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink">Inactive / በማረጋገጫ ላይ</span>
+                        <span className="tabular-nums font-semibold text-gold-dark">
+                          {stats.inactive} ({inactivePct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-parchment-deep">
+                        <div
+                          className="h-full rounded-full bg-gold transition-all"
+                          style={{ width: `${inactivePct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-5 space-y-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="font-medium text-ink">Confirmed Gubae Members</span>
+                        <span className="tabular-nums font-semibold text-brand">
+                          {stats.gubaeYes} ({gubaePct}%)
+                        </span>
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-parchment-deep">
+                        <div
+                          className="h-full rounded-full bg-brand transition-all"
+                          style={{ width: `${gubaePct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-parchment/70 px-3.5 py-2.5 text-xs">
+                      <span className="font-medium text-ink">Accompanying Family Members</span>
+                      <span className="tabular-nums font-bold text-ink">
+                        +{stats.gubaeFamilyTotal}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-ink">Custom Options &amp; Review</h2>
+                    <p className="text-xs text-ink-muted">
+                      Member-submitted fields awaiting staff verification
+                    </p>
+                  </div>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gold-soft/75 text-gold-dark">
+                    <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="mt-5 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="text-3xl font-bold text-gold-dark tabular-nums">
+                      {stats.pendingUnverifiedOptions}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Unverified custom option entries
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlyUnverified(true);
+                      setStatusFilter('All');
+                      setPage(1);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-parchment-rule bg-white px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-parchment"
+                  >
+                    <span>Filter Unverified</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
 
         {/* Search & Filters */}
-        <section className="space-y-4 rounded-lg border border-parchment-rule bg-white p-4 sm:p-5">
+        <section className="space-y-4 rounded-xl border border-parchment-border bg-surface p-4 shadow-xs sm:p-5">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="relative md:col-span-5">
               <Search
@@ -527,7 +927,7 @@ export function AdminConsole() {
               }}
               className={`${inputBaseClass} tabular-nums md:col-span-2`}
             >
-              <option value="">ዓ.ም. (1972–2019)</option>
+              <option value="">ዓ.ም. / Year</option>
               {cohortYears.map((y) => (
                 <option key={y} value={y}>
                   {y} ዓ.ም.
@@ -598,12 +998,11 @@ export function AdminConsole() {
         </section>
 
         {/* Member Directory Table (Desktop) / Cards (Mobile) */}
-        <section className="overflow-hidden rounded-lg border border-parchment-rule bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-parchment-border px-4 py-3 text-xs text-ink-muted">
-            <span className="tabular-nums">
+        <section className="overflow-hidden rounded-xl border border-parchment-border bg-surface shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-parchment-border bg-parchment/40 px-4 py-3 text-xs text-ink-muted">
+            <span className="font-medium text-ink tabular-nums">
               {loading ? 'እባክዎ ይጠብቁ፣ በመጫን ላይ...' : `${total} መዝገቦች ተገኝተዋል / records`}
             </span>
-            <span>Fake placeholder sample data only</span>
           </div>
 
           {loading ? (
@@ -684,9 +1083,11 @@ export function AdminConsole() {
                           </td>
                           <td className="px-4 py-3 text-xs font-semibold">
                             <span
-                              className={
-                                m.status === 'Active' ? 'text-forest' : 'text-gold-dark'
-                              }
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                m.status === 'Active'
+                                  ? 'bg-forest-tint text-forest'
+                                  : 'bg-gold-soft/70 text-gold-dark'
+                              }`}
                             >
                               {m.status}
                             </span>
@@ -1227,6 +1628,7 @@ export function AdminConsole() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
