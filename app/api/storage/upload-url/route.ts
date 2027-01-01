@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getStaffContext } from '@/lib/authz';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { withUserTransaction } from '@/lib/db/server';
 import { validateUploadMetadata, type UploadKind } from '@/lib/server/file-validation';
+import { createUploadUrl, STORAGE_BUCKETS } from '@/lib/storage/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,20 +22,21 @@ export async function POST(request: Request) {
     validateUploadMetadata(body.kind, sizeBytes, fileName);
 
     const extension = fileName.split('.').pop()?.toLowerCase() ?? 'bin';
-    const bucket = body.kind === 'photo' ? 'member-photos' : 'member-forms';
+    const bucket = STORAGE_BUCKETS[body.kind];
     const uploadId = crypto.randomUUID();
     const path = `staging/${staff.userId}/${uploadId}.${extension}`;
-    const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
-    if (error || !data) return NextResponse.json({ error: 'Could not create upload URL.' }, { status: 502 });
-    const { createServiceSupabaseClient } = await import('@/lib/supabase/server');
-    await createServiceSupabaseClient().from('audit_logs').insert({
-      actor_user_id: staff.userId,
-      action: 'storage_upload_url_issued',
-      target_table: 'storage.objects',
-      changed_fields: { bucket, kind: body.kind, upload_id: uploadId },
+    const contentType = body.kind === 'photo'
+      ? fileName.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'
+      : fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : fileName.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+    const signedUrl = await createUploadUrl(bucket, path, contentType, sizeBytes);
+    await withUserTransaction(staff.userId, async (client) => {
+      await client.query(
+        `insert into public.audit_logs (actor_user_id, action, target_table, changed_fields)
+         values ($1, 'storage_upload_url_issued', 'object_storage', $2::jsonb)`,
+        [staff.userId, JSON.stringify({ bucket, kind: body.kind, upload_id: uploadId })],
+      );
     });
-    return NextResponse.json({ bucket, path, uploadId, token: data.token, signedUrl: data.signedUrl, expiresInSeconds: 600 });
+    return NextResponse.json({ bucket, path, uploadId, signedUrl, expiresInSeconds: 600, contentType });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Invalid upload request.' }, { status: 400 });
   }

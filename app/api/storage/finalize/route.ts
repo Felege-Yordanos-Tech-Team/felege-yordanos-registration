@@ -1,119 +1,111 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getStaffContext } from '@/lib/authz';
-import { createServiceSupabaseClient } from '@/lib/supabase/server';
+import { withUserTransaction } from '@/lib/db/server';
 import { processUpload, type UploadKind } from '@/lib/server/file-validation';
+import { deleteObject, downloadObject, STORAGE_BUCKETS, uploadObject } from '@/lib/storage/server';
 
 export const dynamic = 'force-dynamic';
+
+const STORAGE_LIMIT_BYTES = 5_000_000_000;
 
 export async function POST(request: Request) {
   const staff = await getStaffContext();
   if (!staff) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
-  let admin: ReturnType<typeof createServiceSupabaseClient> | undefined;
-  let cleanupBucket: string | undefined;
-  let finalPath: string | undefined;
+  let bucket: string | undefined;
   let stagingPath: string | undefined;
+  let finalPath: string | undefined;
   try {
     const body = (await request.json()) as {
-      bucket?: string;
-      stagingPath?: string;
-      kind?: UploadKind;
-      memberId?: string;
-      originalFileName?: string;
-      uploadId?: string;
+      bucket?: string; stagingPath?: string; kind?: UploadKind; memberId?: string; originalFileName?: string; uploadId?: string;
     };
     if (body.kind !== 'photo' && body.kind !== 'form') throw new Error('Invalid upload kind.');
-    if (!body.memberId || !body.uploadId || !body.stagingPath?.startsWith(`staging/${staff.userId}/`)) {
-      throw new Error('Upload path or member is invalid.');
-    }
+    bucket = STORAGE_BUCKETS[body.kind];
     stagingPath = body.stagingPath;
-    const bucket = body.kind === 'photo' ? 'member-photos' : 'member-forms';
-    cleanupBucket = bucket;
-    if (body.bucket !== bucket) throw new Error('Bucket does not match upload kind.');
-
-    admin = createServiceSupabaseClient();
-    const { data: existingFile } = await admin
-      .from('member_files')
-      .select('id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type')
-      .eq('upload_id', body.uploadId)
-      .maybeSingle();
-    if (existingFile) {
-      if (
-        existingFile.member_id !== body.memberId ||
-        existingFile.file_kind !== body.kind ||
-        existingFile.bucket_name !== bucket
-      ) {
-        throw new Error('Upload id is already bound to a different member or file kind.');
-      }
-      await admin.storage.from(bucket).remove([stagingPath]);
-      return NextResponse.json({ file: existingFile, idempotent: true });
+    if (!body.memberId || !body.uploadId || !stagingPath?.startsWith(`staging/${staff.userId}/`) || body.bucket !== bucket) {
+      throw new Error('Upload path, bucket, or member is invalid.');
     }
-    const { data: member, error: memberError } = await admin
-      .from('members')
-      .select('id')
-      .eq('id', body.memberId)
-      .is('deleted_at', null)
-      .maybeSingle();
-    if (memberError || !member) throw new Error('Member not found.');
 
-    const { data: downloaded, error: downloadError } = await admin.storage.from(bucket).download(body.stagingPath);
-    if (downloadError || !downloaded) throw new Error('Could not read staged upload.');
-    const processed = await processUpload(body.kind, Buffer.from(await downloaded.arrayBuffer()));
+    const result = await withUserTransaction(staff.userId, async (client) => {
+      const existing = await client.query<{
+        id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string;
+      }>(
+        `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type
+           from public.member_files where upload_id = $1`,
+        [body.uploadId],
+      );
+      if (existing.rowCount) {
+        const row = existing.rows[0];
+        if (row.member_id !== body.memberId || row.file_kind !== body.kind || row.bucket_name !== bucket) {
+          throw new Error('Upload id is already bound to a different member or file kind.');
+        }
+        return { file: row, idempotent: true, usedBytes: 0 };
+      }
+      const member = await client.query(`select id from public.members where id = $1 and deleted_at is null`, [body.memberId]);
+      if (!member.rowCount) throw new Error('Member not found.');
+      return { file: null, idempotent: false, usedBytes: 0 };
+    });
+
+    if (result.idempotent) {
+      await deleteObject(bucket, stagingPath).catch(() => undefined);
+      return NextResponse.json({ file: result.file, idempotent: true });
+    }
+
+    const input = await downloadObject(bucket, stagingPath);
+    const processed = await processUpload(body.kind, input);
     finalPath = `members/${body.memberId}/${crypto.randomUUID()}.${processed.extension}`;
-    const { error: uploadError } = await admin.storage.from(bucket).upload(finalPath, processed.buffer, {
-      contentType: processed.mimeType,
-      cacheControl: '3600',
-      upsert: false,
-    });
-    if (uploadError) throw new Error('Could not store processed upload.');
+    await uploadObject(bucket, finalPath, processed.buffer, processed.mimeType);
+    const sha256 = createHash('sha256').update(processed.buffer).digest('hex');
 
-    const { data: fileRow, error: rowError } = await admin.from('member_files').insert({
-      member_id: body.memberId,
-      upload_id: body.uploadId,
-      file_kind: body.kind,
-      bucket_name: bucket,
-      storage_path: finalPath,
-      original_file_name: String(body.originalFileName ?? 'upload').slice(0, 120),
-      detected_mime_type: processed.mimeType,
-      size_bytes: processed.buffer.byteLength,
-      original_size_bytes: processed.originalSizeBytes,
-      width: processed.width,
-      height: processed.height,
-      created_by_user_id: staff.userId,
-      validated_at: new Date().toISOString(),
-    }).select('id, storage_path, size_bytes, detected_mime_type').single();
-    if (rowError || !fileRow) {
-      const { data: concurrentFile } = await admin
-        .from('member_files')
-        .select('id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type')
-        .eq('upload_id', body.uploadId)
-        .maybeSingle();
-      if (concurrentFile) {
-        await admin.storage.from(bucket).remove([finalPath]);
-        await admin.storage.from(bucket).remove([stagingPath]);
-        return NextResponse.json({ file: concurrentFile, idempotent: true });
+    const file = await withUserTransaction(staff.userId, async (client) => {
+      let inserted;
+      try {
+        inserted = await client.query<{
+          id: string; storage_path: string; size_bytes: number; detected_mime_type: string;
+        }>(
+          `insert into public.member_files (
+             member_id, upload_id, file_kind, bucket_name, storage_path, original_file_name,
+             detected_mime_type, size_bytes, original_size_bytes, width, height, sha256, validated_at, created_by_user_id
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, timezone('utc', now()), $13)
+           returning id, storage_path, size_bytes, detected_mime_type`,
+          [body.memberId, body.uploadId, body.kind, bucket, finalPath, String(body.originalFileName ?? 'upload').slice(0, 120), processed.mimeType, processed.buffer.byteLength, processed.originalSizeBytes, processed.width, processed.height, sha256, staff.userId],
+        );
+      } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+          const concurrent = await client.query<{ id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string }>(
+            `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type from public.member_files where upload_id = $1`,
+            [body.uploadId],
+          );
+          const row = concurrent.rows[0];
+          if (row && row.member_id === body.memberId && row.file_kind === body.kind && row.bucket_name === bucket) {
+            return { file: row, usedBytes: 0, idempotent: true };
+          }
+        }
+        throw error;
       }
-      throw new Error('Could not save upload metadata.');
-    }
-
-    await admin.from('audit_logs').insert({
-      actor_user_id: staff.userId,
-      action: 'storage_upload_finalized',
-      target_table: 'member_files',
-      target_id: fileRow.id,
-      changed_fields: { member_id: body.memberId, file_kind: body.kind, size_bytes: processed.buffer.byteLength },
+      await client.query(
+        `insert into public.audit_logs (actor_user_id, action, target_table, target_id, changed_fields)
+         values ($1, 'storage_upload_finalized', 'member_files', $2, $3::jsonb)`,
+        [staff.userId, inserted.rows[0].id, JSON.stringify({ member_id: body.memberId, file_kind: body.kind, size_bytes: processed.buffer.byteLength })],
+      );
+      const usage = await client.query<{ used_bytes: string }>(
+        `select coalesce(sum(size_bytes), 0)::text as used_bytes from public.member_files where deleted_at is null`,
+      );
+      return { file: inserted.rows[0], usedBytes: Number(usage.rows[0]?.used_bytes ?? 0), idempotent: false };
     });
 
-    await admin.storage.from(bucket).remove([body.stagingPath]);
-    return NextResponse.json({ file: fileRow });
+    await deleteObject(bucket, stagingPath);
+    if (file.idempotent) return NextResponse.json({ file: file.file, idempotent: true });
+    return NextResponse.json({
+      file: file.file,
+      storageWarning: file.usedBytes >= STORAGE_LIMIT_BYTES * 0.8,
+      usedBytes: file.usedBytes,
+      storageLimitBytes: STORAGE_LIMIT_BYTES,
+    });
   } catch (error) {
-    if (admin && cleanupBucket && finalPath) {
-      await admin.storage.from(cleanupBucket).remove([finalPath]);
-    }
-    if (admin && cleanupBucket && stagingPath) {
-      await admin.storage.from(cleanupBucket).remove([stagingPath]);
-    }
+    if (bucket && finalPath) await deleteObject(bucket, finalPath).catch(() => undefined);
+    if (bucket && stagingPath) await deleteObject(bucket, stagingPath).catch(() => undefined);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Upload finalization failed.' }, { status: 400 });
   }
 }
-

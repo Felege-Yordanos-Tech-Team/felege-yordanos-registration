@@ -1,5 +1,4 @@
 import { createServerClient } from '@supabase/ssr';
-import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -35,21 +34,3 @@ export async function createServerSupabaseClient(): Promise<SupabaseClient> {
     },
   });
 }
-
-export function requireServiceRoleKey(): string {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key || process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY) {
-    throw new Error('SUPABASE_SERVICE_ROLE_KEY must exist only in the server environment.');
-  }
-  return key;
-}
-
-export function createServiceSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = requireServiceRoleKey();
-  if (!url) throw new Error('NEXT_PUBLIC_SUPABASE_URL is required on the server.');
-  return createClient(url, serviceRoleKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
-

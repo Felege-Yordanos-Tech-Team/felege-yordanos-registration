@@ -4,9 +4,9 @@ export type UploadKind = 'photo' | 'form';
 export type DetectedUploadKind = 'pdf' | 'png' | 'jpeg' | 'unknown';
 
 const MAX_INPUT_BYTES = 10 * 1024 * 1024;
+const MAX_FORM_INPUT_BYTES = 1024 * 1024;
 const MAX_PHOTO_BYTES = 300 * 1024;
 const MAX_FORM_IMAGE_BYTES = 1024 * 1024;
-const MAX_FORM_PDF_BYTES = 4 * 1024 * 1024;
 
 export function detectUploadKind(bytes: Uint8Array): DetectedUploadKind {
   if (bytes.length >= 5 && String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-') return 'pdf';
@@ -26,16 +26,16 @@ function ensureInputSize(sizeBytes: number): void {
 }
 
 export function validateUploadMetadata(kind: UploadKind, sizeBytes: number, fileName: string): void {
-  ensureInputSize(sizeBytes);
+  ensureInputSize(kind === 'form' ? Math.min(sizeBytes, MAX_FORM_INPUT_BYTES + 1) : sizeBytes);
+  if (kind === 'form' && sizeBytes > MAX_FORM_INPUT_BYTES) {
+    throw new Error('Membership forms (PDF or image) must not exceed 1 MB. Please choose a smaller file.');
+  }
   const ext = fileName.split('.').pop()?.toLowerCase();
   if (kind === 'photo' && !['jpg', 'jpeg', 'png'].includes(ext ?? '')) {
     throw new Error('Photos must use a JPG, JPEG, or PNG extension.');
   }
   if (kind === 'form' && !['pdf', 'jpg', 'jpeg', 'png'].includes(ext ?? '')) {
     throw new Error('Forms must use PDF, JPG, JPEG, or PNG.');
-  }
-  if (kind === 'form' && ext === 'pdf' && sizeBytes > MAX_FORM_PDF_BYTES) {
-    throw new Error('Form PDFs must not exceed 4 MB.');
   }
 }
 
@@ -51,8 +51,11 @@ export async function processUpload(kind: UploadKind, input: Buffer): Promise<{
   const detected = detectUploadKind(new Uint8Array(input));
   const originalSizeBytes = input.byteLength;
 
+  if (kind === 'form' && input.byteLength > MAX_FORM_INPUT_BYTES) {
+    throw new Error('Membership forms (PDF or image) must not exceed 1 MB. Please choose a smaller file.');
+  }
+
   if (kind === 'form' && detected === 'pdf') {
-    if (input.byteLength > MAX_FORM_PDF_BYTES) throw new Error('Form PDFs must not exceed 4 MB.');
     return { buffer: input, mimeType: 'application/pdf', extension: 'pdf', width: null, height: null, originalSizeBytes };
   }
   if (!['png', 'jpeg'].includes(detected)) throw new Error('The file bytes do not match an allowed image or PDF.');

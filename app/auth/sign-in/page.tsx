@@ -12,7 +12,7 @@ export default async function SignInPage({
       <form action={signIn} className="w-full space-y-4 rounded-lg border border-parchment-rule bg-white p-6 shadow-sm">
         <h1 className="text-xl font-bold text-maroon">Staff sign-in / የሠራተኛ መግቢያ</h1>
         <p className="text-sm text-ink-muted">Only invited Sunday School staff may enter member records.</p>
-        {params.error && <p role="alert" className="text-sm text-danger">Sign-in failed. Check your credentials or contact a super administrator.</p>}
+        {params.error && <p role="alert" className="text-sm text-danger">{params.error === 'rate-limit' ? 'Too many sign-in attempts. Please wait 15 minutes and try again.' : 'Sign-in failed. Check your credentials or contact a super administrator.'}</p>}
         <label className="block text-sm font-medium text-ink" htmlFor="email">Email</label>
         <input id="email" name="email" type="email" autoComplete="username" required className="w-full rounded-md border p-3" />
         <label className="block text-sm font-medium text-ink" htmlFor="password">Password</label>

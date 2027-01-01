@@ -2,32 +2,33 @@
 
 Updated: 2027-01-01
 
+## Current scope
+
+This branch migrates relational data from Supabase Postgres to Neon Postgres and file bytes to private Neon Object Storage. Supabase Auth remains unchanged. The existing mock UI/repository is intentionally not wired to the new data layer; that is outside this stop point.
+
 ## Completed
 
-- Initialized Git and committed the baseline as `88563ae`.
-- Added `.gitignore` coverage for all `.env*` files and generated `.aistudio` artifacts.
-- Fixed the mobile hook lint error in commit `6dee3af`.
-- Added official Supabase SSR/browser dependencies.
-- Added Supabase foundation migrations for roles, staff profiles, lookup options, date helpers, and reference-code sequence.
-- Added normalized member, address, education, spiritual education, professional, contacts, Gubae RSVP, custom-option, file, and audit tables.
-- Added RLS policies, role helpers, private Storage buckets/policies, transactional registration RPC, MFA-protected verification/soft-delete RPCs, and permission-test scaffolding.
-- Disabled anonymous access to `/admin` and `/register`; both require an active Supabase staff session when configured and show a safe unavailable gate otherwise.
+- Created the reversible `neon-migration` branch.
+- Added Neon Postgres 18 Docker setup, restricted `app_runtime` role bootstrap, migration locking, and fake-data seed commands.
+- Added normalized Neon schema, constraints, indexes, Ethiopian date conversion, transactional registration, idempotency, duplicate warnings, optimistic locking, soft deletion, audit logging, and super-admin staff management functions.
+- Added forced RLS using transaction-local `app.user_id`; the runtime role is rejected if it is a superuser, `BYPASSRLS` role, database owner, or public-table owner.
+- Added private Neon Object Storage configuration, server-only S3 access, presigned upload/download URLs, real-byte validation, image compression, 1 MB form limit, approximately 300 KB photo target, cleanup, and 80% capacity warning.
+- Added Neon-backed login rate limiting and documented the accepted temporary MFA risk in `SECURITY.md`.
+- Added database/Object Storage backup and restore scripts.
 
 ## Verification
 
+- `pnpm exec tsc --noEmit --incremental false`: passed.
 - `pnpm lint`: passed with two existing raw `<img>` warnings.
-- `pnpm exec tsc --noEmit --incremental false`: passed after foundation changes.
-- `pnpm build`: passed; dynamic staff/auth and upload route boundaries compiled successfully.
-- Supabase CLI/database migration execution: unavailable in this workspace; `supabase` CLI is not installed and no project credentials are configured.
-- SQL permission tests: added but not executed against a live Supabase database.
+- `pnpm build`: passed.
+- `pnpm db:migrate`: passed against local Docker PostgreSQL 18; all four migrations applied.
+- `pnpm db:seed`: passed with fake staff IDs.
+- `pnpm test:db`: passed; 5 tests covering permissions, idempotency, Gubae invariant, rollback, optimistic concurrency, and append-only audit logs.
+- Neon dev-branch/Object Storage integration tests: not run because no Neon project credentials or Object Storage credentials are configured in this workspace.
 
-## Current limitations
+## Remaining limitations
 
-- The existing UI still uses the mock repository; Phase 3 must wire it to the registration RPC and server-side member services.
-- Added the signed upload URL and finalization route boundaries, including server-side byte validation, image re-encoding, idempotency binding, and cleanup. The existing UI is not wired to these routes until Phase 3.
-- Staff provisioning, MFA enrollment, and backup scheduling are Supabase-host configuration tasks. Daily backups are required; PITR remains disabled by decision.
-
-## Next authorized task
-
-Phase 3: integrate the existing wizard and admin console with authenticated server services, signed upload URLs, final file validation/re-encoding, server pagination, and end-to-end permission/concurrency tests.
-
+- The existing registration wizard and admin console still use the mock repository; no Phase 3 UI/data integration was started.
+- Storage usage is estimated from active `member_files` metadata and must be reconciled with Neon’s project dashboard.
+- Daily backup scheduling and restore drills require deployment/operations configuration.
+- MFA is intentionally disabled for now and recorded as an accepted risk.

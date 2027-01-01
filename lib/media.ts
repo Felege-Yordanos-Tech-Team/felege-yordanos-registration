@@ -113,7 +113,7 @@ export async function validateFormUploadFile(
   }
   if (file.size > SCHOOL_INFO.maxFormFileSizeBytes) {
     return {
-      error: 'የፋይሉ መጠን ከ10 MB መብለጥ የለበትም / File size must not exceed 10 MB.',
+      error: 'የፋይሉ መጠን ከ1 MB መብለጥ የለበትም / File size must not exceed 1 MB.',
       detectedKind: 'unknown',
     };
   }

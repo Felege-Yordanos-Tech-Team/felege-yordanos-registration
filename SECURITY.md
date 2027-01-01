@@ -1,14 +1,20 @@
-# Security & Production Readiness Guide (Supabase)
+# Security & Production Readiness Guide (Neon Postgres + Neon Object Storage)
 
 This application is currently a **UI-only prototype using mock data stored in the browser (`localStorage` / `sessionStorage`)**. It does **not** connect to a real database, does **not** enforce real authentication, and must **not** be used to collect real personal information until the checklist below is completed with **Supabase (Postgres + Auth + private Storage)**.
 
 ---
 
+## Current implementation boundary
+
+- Supabase Auth remains the existing identity provider and is not migrated in this task.
+- Neon Postgres stores member data and file metadata. Neon Object Storage stores private photo and form bytes.
+- The older Supabase checklist below is retained as historical context; the active controls are documented in the Neon migration sections.
+
 ## 1. Protections Already Active in This UI Prototype
 
 - Strict client-side input validation with centralized length limits (`FIELD_LIMITS`) and control/bidi-override stripping that **preserves all Amharic/Ge'ez characters and punctuation verbatim**.
 - Ethiopian phone format validation (`+2519`, `+2517`, `09`, `07`).
-- Content-based file verification (magic-byte checks) for PDF (`%PDF-`), PNG, and JPEG uploads with strict **10 MB maximum**; SVG/HTML disguised as images are rejected.
+- Content-based file verification (magic-byte checks) for PDF (`%PDF-`), PNG, and JPEG uploads; SVG/HTML disguised as images are rejected. Current server limits are 10 MB photo input, 1 MB form input, and approximately 300 KB final photos.
 - No raw HTML injection (`dangerouslySetInnerHTML`, `innerHTML`, `document.write`) and strict raster-only data URL validation before image rendering.
 - No hardcoded secrets, API keys, or admin passwords in client code.
 - No logging of personal member data to the browser console.
@@ -28,7 +34,7 @@ This application is currently a **UI-only prototype using mock data stored in th
 
 ### B. Real Admin Login & Roles (Replace Demo Gate)
 - Remove the demo `sessionStorage` gate in `/admin` immediately before real deployment.
-- Enable **Supabase Auth** (email + strong password, **invite-only** admin signup disabled publicly) and require **MFA / TOTP** for all committee administrators.
+- Enable **Supabase Auth** (email + strong password, **invite-only** admin signup disabled publicly). MFA is currently an accepted risk; see the active Neon migration controls below.
 - Store admin roles in a dedicated `admin_users` table (or signed JWT app_metadata claims — never user-editable `user_metadata`):
   - `super_admin`: Manage admin accounts, exports, backups, and global reference options.
   - `verifier`: View members, assign document numbers/membership types, set `Active`/`Inactive`, approve/merge/reject unverified custom options.
@@ -45,13 +51,27 @@ This application is currently a **UI-only prototype using mock data stored in th
 
 ### D. Private File Storage
 - Create **private** Supabase Storage buckets (`member-photos`, `member-forms`) with **public access disabled**.
-- Enforce bucket-level file-size limits (e.g., `2 MB` compressed JPEG photos, `10 MB` forms) and allowed MIME types (`image/jpeg`, `image/png`, `application/pdf`).
+- Enforce server-side file-size limits: approximately 300 KB final JPEG photos and 1 MB for PDF/image forms.
 - Store objects under non-guessable UUID paths: `members/{member_uuid}/photo.jpg` and `members/{member_uuid}/form.{pdf|png|jpg}`.
 - Re-verify magic bytes (and optionally run malware/antivirus scanning) inside an upload handler before accepting the file.
 - Serve photos and uploaded forms to authenticated admins **only** via short-lived signed URLs (e.g., 5–15 minutes expiry).
 
 ### E. Rate Limiting
 - Rate-limit public registration submissions and file upload endpoints per IP address and per normalized phone number (e.g., via Upstash Redis, Cloudflare WAF, or Supabase Edge Function limiter) to prevent flooding and storage exhaustion.
+
+### Neon migration controls
+
+- Neon Postgres is the system of record. The application connects with the restricted `app_runtime` role, never the database owner, and sets `app.user_id` inside every transaction before querying application tables.
+- RLS is forced on application tables. Neon Object Storage buckets are private; the browser receives only short-lived presigned URLs after the server authorizes the corresponding `member_files` row.
+- Login attempts are rate-limited in Neon Postgres to five attempts per email/IP key per 15-minute window, with a 15-minute block. Neon Object Storage may additionally return `503 SlowDown` during heavy use; callers must back off.
+
+### Accepted risk: MFA temporarily disabled
+
+The current staff access policy does not require MFA for `super_admin`. Access still requires a valid Supabase Auth session plus an active row in the Neon `staff_profiles` table and an active `user_roles` row. This is an accepted risk until an approved MFA provider and enrollment/recovery process are selected. `super_admin` actions remain server-authorized and RLS-protected.
+
+### Storage capacity warning
+
+The application treats 5,000,000,000 bytes as the Free Object Storage budget and returns a warning to `super_admin` at 80% usage. The value is calculated from active `member_files` metadata and must be reconciled with Neon’s project-level Object Storage usage dashboard during operations.
 - Rate-limit `/admin` login attempts and enable account lockout / exponential backoff on repeated failures.
 
 ### F. Spam & Abuse Protection

@@ -93,7 +93,7 @@ export default function WelcomePage() {
                   <span>የሚያስፈልጉ መረጃዎች</span>
                 </div>
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  የግል ፎቶ (በራስ-ሰር ይታመቃል)፣ የተፈረመ ፎርም ካለ (PDF/PNG/JPEG እስከ 10 MB) እና የትምህርት ዝርዝር።
+                  የግል ፎቶ (በራስ-ሰር ይታመቃል)፣ የተፈረመ ፎርም ካለ (PDF/PNG/JPEG እስከ 1 MB) እና የትምህርት ዝርዝር።
                 </p>
               </div>
 

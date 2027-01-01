@@ -11,7 +11,7 @@ export const SCHOOL_INFO = {
   cohortEndEC: 2019,
   birthMinYearEC: 1920,
   birthMaxYearEC: 2019,
-  maxFormFileSizeBytes: 10 * 1024 * 1024, // 10 MB
+  maxFormFileSizeBytes: 1 * 1024 * 1024, // 1 MB
 } as const;
 
 export const REFERENCE_OPTIONS = {
