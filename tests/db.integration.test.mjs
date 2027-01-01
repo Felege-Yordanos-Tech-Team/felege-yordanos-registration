@@ -53,6 +53,59 @@ test('data_entry can read but cannot directly change privileged member fields', 
   );
 });
 
+test('unauthenticated and data_entry callers cannot execute privileged operations', async (t) => {
+  skipIfUnavailable(t);
+  const anonymous = new Client({ connectionString: databaseUrl });
+  await anonymous.connect();
+  try {
+    await anonymous.query('begin');
+    const result = await anonymous.query(`select count(*) from public.members`);
+    assert.equal(result.rows[0].count, '0');
+    await anonymous.query('rollback');
+  } finally {
+    await anonymous.end();
+  }
+  await assert.rejects(asUser(dataEntryId, (client) => client.query(
+    `select * from public.super_admin_soft_delete_member($1, $2)`,
+    [crypto.randomUUID(), 'permission test'],
+  )));
+});
+
+test('deactivated staff loses database access immediately', async (t) => {
+  skipIfUnavailable(t);
+  await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_deactivate_staff($1, $2)`,
+    [dataEntryId, 'deactivation test'],
+  ));
+  try {
+    const result = await asUser(dataEntryId, (client) => client.query(`select count(*) from public.members`));
+    assert.equal(result.rows[0].count, '0');
+  } finally {
+    await asUser(superAdminId, (client) => client.query(
+      `select public.super_admin_upsert_staff($1, $2, $3::public.staff_role[])`,
+      [dataEntryId, 'Fake Data Entry', ['data_entry']],
+    ));
+  }
+});
+
+test('duplicate phone numbers produce warnings without blocking registration', async (t) => {
+  skipIfUnavailable(t);
+  const dates = await asUser(dataEntryId, (client) => client.query(`select to_char(public.ethiopian_to_gregorian(2000, 1, 1), 'YYYY-MM-DD') as birth, to_char(public.ethiopian_to_gregorian(2019, 1, 1), 'YYYY-MM-DD') as registration`));
+  const makePayload = (submissionId, firstName) => ({
+    submission_id: submissionId, first_name: firstName, father_name: 'Duplicate', grandfather_name: 'Test', mother_full_name: 'Fake Mother',
+    phone: '+251911000004', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth,
+    registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration,
+    gender: 'other', marital_status: 'single', registration_type: 'new', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes',
+  });
+  const result = await asUser(dataEntryId, async (client) => {
+    const first = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(makePayload(crypto.randomUUID(), 'First'))]);
+    const second = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(makePayload(crypto.randomUUID(), 'Second'))]);
+    return { first: first.rows[0], second: second.rows[0] };
+  });
+  assert.notEqual(result.first.member_id, result.second.member_id);
+  assert.ok(result.second.duplicate_warnings.phone.length >= 1);
+});
+
 test('registration is idempotent and enforces Gubae family count', async (t) => {
   skipIfUnavailable(t);
   const submissionId = crypto.randomUUID();

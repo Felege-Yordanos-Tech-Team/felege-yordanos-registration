@@ -412,7 +412,7 @@ class MockMemberRepository implements MemberRepository {
     }
     const existing = members[idx];
 
-    // Optimistic concurrency guard ready for 20+ concurrent admins in Supabase Postgres
+    // Optimistic concurrency guard ready for 20+ concurrent admins in Neon Postgres
     if (input.expectedUpdatedAt && existing.updatedAt !== input.expectedUpdatedAt) {
       throw new Error(
         'ይህ መረጃ በሌላ አስተዳዳሪ ተቀይሯል፣ እባክዎ ገጹን ያድሱ / Record was modified concurrently. Please refresh and try again.'
@@ -483,7 +483,7 @@ class MockMemberRepository implements MemberRepository {
     const nextCustomOptions = [...member.customOptions];
     nextCustomOptions[optIdx] = updatedOption;
 
-    // Promote approved option to shared mock catalog (future Supabase reference_options table)
+    // Promote approved option to shared mock catalog (future Neon reference_options table)
     if (input.action === 'approve') {
       const approvedMap = readApprovedOptions();
       const existingList = approvedMap[option.field] ?? [];

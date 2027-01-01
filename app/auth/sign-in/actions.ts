@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { consumeLoginRateLimit } from '@/lib/db/server';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { auth } from '@/lib/auth/server';
 
 export async function signIn(formData: FormData): Promise<void> {
   const email = String(formData.get('email') ?? '').trim();
@@ -23,8 +23,7 @@ export async function signIn(formData: FormData): Promise<void> {
     redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`);
   }
   if (!loginAllowed) redirect(`/auth/sign-in?error=rate-limit&next=${encodeURIComponent(safeNext)}`);
-  const supabase = await createServerSupabaseClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await auth.signIn.email({ email, password });
   if (error) redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`);
   redirect(safeNext);
 }

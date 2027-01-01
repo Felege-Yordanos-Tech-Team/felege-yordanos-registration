@@ -1,3 +1,7 @@
+> OUTDATED HISTORICAL RECORD — This Phase 1 audit predates the Neon migration and is retained for traceability. It is not the current security or architecture specification.
+
+> OUTDATED HISTORICAL RECORD — This Phase 1 audit predates the Neon migration and is retained for traceability. It is not the current security or architecture specification.
+
 # Phase 1 Audit — EOTC Sunday School Member Registration
 
 Status: audit only. No application code, configuration, dependencies, or data were changed. Three independent GPT reviewers inspected the repository as Architecture/Database, Security, and QA/Performance/Mobile specialists.

@@ -11,6 +11,7 @@
     "db:migrate": "node scripts/db/migrate.mjs",
     "db:seed": "node scripts/db/seed.mjs",
     "test:db": "node --test tests/db.integration.test.mjs",
+    "test:auth": "node --test tests/auth.integration.test.mjs",
     "test:storage": "node --test tests/storage.integration.test.mjs"
   },
   "dependencies": {
@@ -18,9 +19,8 @@
     "@aws-sdk/s3-request-presigner": "^3.1200.0",
     "@google/genai": "^2.4.0",
     "@hookform/resolvers": "^5.2.1",
+    "@neon/auth": "^0.10.1",
     "@neon/config": "^1.20.2",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.121.0",
     "@types/pg": "^8.23.1",
     "autoprefixer": "^10.4.21",
     "class-variance-authority": "^0.7.1",

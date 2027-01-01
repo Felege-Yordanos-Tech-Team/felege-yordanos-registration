@@ -28,7 +28,7 @@ import {
   type CustomOptionFieldKey,
 } from '@/lib/reference-data';
 import { memberRepository } from '@/lib/repository';
-import { createBrowserSupabaseClient } from '@/lib/supabase/browser';
+import { authClient } from '@/lib/auth/client';
 import type {
   AdminStats,
   CustomOptionRecord,
@@ -301,7 +301,7 @@ export function AdminConsole() {
 
   const handleSignOut = () => {
     setSelectedMember(null);
-    void createBrowserSupabaseClient().auth.signOut().finally(() => {
+    void authClient.signOut().finally(() => {
       window.location.assign('/auth/sign-in?next=/admin');
     });
   };
@@ -330,7 +330,7 @@ export function AdminConsole() {
               <span>ማስታወቂያ / Demo Mode Only</span>
             </p>
             <p className="mt-1 text-ink-muted">
-              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት <strong>Supabase Auth (ከMFA ጋር)</strong> መገናኘት አለበት። ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
+              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት <strong>Neon Managed Auth</strong> መገናኘት አለበት። MFA ለጊዜው አልተነቃም፤ ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
             </p>
           </div>
 

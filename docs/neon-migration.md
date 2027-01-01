@@ -1,6 +1,6 @@
 # Neon database and file storage
 
-Supabase Auth remains unchanged. Neon Postgres is used through the restricted `app_runtime` role, and Neon Object Storage holds the private photo and membership-form objects.
+Neon Managed Auth, Neon Postgres, and Neon Object Storage are the application services. Neon Postgres is used through the restricted `app_runtime` role, and Object Storage holds the private photo and membership-form objects.
 
 ## Target
 
@@ -10,6 +10,14 @@ Supabase Auth remains unchanged. Neon Postgres is used through the restricted `a
 - Application connection: `DATABASE_URL` must use `app_runtime`, never the owner role.
 - Migration connection: `MIGRATION_DATABASE_URL` must be a direct owner/migration connection.
 - Backup connection: `BACKUP_DATABASE_URL` must be a direct connection suitable for `pg_dump`.
+
+## Auth and first administrator
+
+Managed Auth is configured with email/password enabled and public sign-up disabled. The application still requires an active `staff_profiles` row and an active role, so an Auth account alone grants no access. The app uses the signed-in session for Admin plugin operations; it does not receive a broad Neon API key. MFA is disabled as an accepted temporary risk.
+
+Before the first administrator can sign in, a one-time operator must create the first Managed Auth account, grant its Managed Auth admin capability, and insert the matching active `super_admin` staff/role rows using a restricted bootstrap procedure. Use a project-scoped Console/CLI credential only for that one-time bootstrap, never commit it or configure it in the running app, and revoke/rotate it afterward. Subsequent staff creation and deactivation run through the signed-in `super_admin` session.
+
+Password reset uses Neon Managed Auth email delivery. Configure the production trusted origin, redirect URL, verified sender domain, and custom SMTP provider in Neon Console or with `neon neon-auth config email-provider update`; Neon’s shared provider is for development/testing. Neon does not currently publish a numeric password-reset quota in the relevant documentation, so the app applies its own rate limits and operators must monitor provider errors.
 
 ## Local commands
 

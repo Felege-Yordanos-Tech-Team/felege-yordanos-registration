@@ -1,5 +1,5 @@
 import { withUserTransaction } from './db/server';
-import { createServerSupabaseClient, isSupabaseConfigured } from './supabase/server';
+import { auth } from './auth/server';
 
 export type StaffRole = 'super_admin' | 'data_entry';
 
@@ -10,21 +10,19 @@ export interface StaffContext {
 }
 
 export async function getStaffContext(): Promise<StaffContext | null> {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = await createServerSupabaseClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) return null;
+  const { data: session } = await auth.getSession();
+  if (!session?.user) return null;
   let staff: StaffRole[] | null = null;
   try {
-    staff = await withUserTransaction(userData.user.id, async (client) => {
+    staff = await withUserTransaction(session.user.id, async (client) => {
       const profile = await client.query<{ user_id: string }>(
         `select user_id from public.staff_profiles where user_id = $1 and active`,
-        [userData.user.id],
+        [session.user.id],
       );
       if (!profile.rowCount) return null;
       const roleRows = await client.query<{ role: StaffRole }>(
         `select role from public.user_roles where user_id = $1 and active`,
-        [userData.user.id],
+        [session.user.id],
       );
       const roles = roleRows.rows.map((row) => row.role).filter((role) => role === 'super_admin' || role === 'data_entry');
       return roles.length ? roles : null;
@@ -33,7 +31,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
     return null;
   }
   if (!staff) return null;
-  return { userId: userData.user.id, email: userData.user.email ?? null, roles: staff };
+  return { userId: session.user.id, email: session.user.email ?? null, roles: staff };
 }
 
 export async function requireStaff(): Promise<StaffContext> {

@@ -315,7 +315,7 @@ export function RegistrationWizard() {
                 የረቂቅ መረጃ ከመሣሪያዎ ተሰርዟል / Local draft deleted automatically.
               </p>
               <p className="mt-1 leading-relaxed text-ink-muted">
-                ይህ UI-only ማሳያ ስለሆነ መረጃው በአሳሽዎ mock ማከማቻ ውስጥ ብቻ ተቀምጧል፤ በቀጣይ ከSupabase Postgres እና private Storage ጋር ይገናኛል።
+                ይህ UI-only ማሳያ ስለሆነ መረጃው በአሳሽዎ mock ማከማቻ ውስጥ ብቻ ተቀምጧል፤ በቀጣይ ከNeon Postgres እና private Neon Object Storage ጋር ይገናኛል።
               </p>
             </div>
 

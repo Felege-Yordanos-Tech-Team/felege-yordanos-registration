@@ -10,7 +10,7 @@ export interface StoredFileMeta {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  /** Future Supabase private Storage object path, e.g. members/{uuid}/form.pdf */
+  /** Future private Neon Object Storage path, e.g. members/{uuid}/form.pdf */
   storagePath: string;
   /** Used in mock mode only for previews */
   previewDataUrl?: string;
@@ -130,7 +130,7 @@ export interface GubaeInfo {
 }
 
 export interface RegistrationDraft {
-  id: string; // UUID generated when draft starts (matches future Supabase row id)
+  id: string; // UUID generated when draft starts (matches future Neon row id)
   currentStep: number; // 1–8
   account: AccountInfo;
   personal: PersonalInfo;
@@ -212,7 +212,7 @@ export interface ResolveCustomOptionInput {
 
 /**
  * Single Data Access Layer contract.
- * Replace MockMemberRepository with a SupabaseMemberRepository (Postgres + private Storage)
+ * Replace MockMemberRepository with a NeonMemberRepository (Postgres + private Object Storage)
  * when connecting production backend — zero UI changes required.
  */
 export interface MemberRepository {
