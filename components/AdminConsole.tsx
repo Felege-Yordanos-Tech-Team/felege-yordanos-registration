@@ -96,7 +96,7 @@ export function AdminConsole() {
   const [gubaeFilter, setGubaeFilter] = useState<'All' | 'yes' | 'no' | 'not_sure'>('All');
   const [onlyUnverified, setOnlyUnverified] = useState(false);
   const [page, setPage] = useState(1);
-  const pageSize = 15;
+  const pageSize = 5;
 
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(null);
   const [adminDocNumber, setAdminDocNumber] = useState('');
@@ -1163,7 +1163,7 @@ export function AdminConsole() {
               </ul>
 
               {/* Pagination */}
-              {totalPages > 1 && (
+              {totalPages >= 1 && (
                 <div className="flex items-center justify-between border-t border-parchment-border px-4 py-3 text-xs">
                   <span className="text-ink-muted tabular-nums">
                     ገጽ {page} / {totalPages}
