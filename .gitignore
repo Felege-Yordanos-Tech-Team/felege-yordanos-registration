@@ -1,8 +1,25 @@
+# Dependencies
 node_modules/
+.pnpm-store/
+
+# Next.js & build outputs
 .next/
+out/
+dist/
+*.tsbuildinfo
+
+# Local tooling & platforms
 .aistudio/
-coverage/
-.DS_Store
-*.log
-.env*
 .neon
+.vercel
+coverage/
+
+# OS, logs & local spreadsheets
+.DS_Store
+Thumbs.db
+*.log
+*.xlsx
+
+# Environment secrets (keep .env.example tracked)
+.env*
+!.env.example

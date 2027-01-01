@@ -6,6 +6,84 @@ Updated: 2027-01-01
 
 This branch uses Neon Postgres and Neon Object Storage for deployment, with local PostgreSQL authentication modeled on the Arodion workflow. The existing mock UI/repository is intentionally not wired to the new data layer; that is outside this stop point.
 
+## Latest task: compact records pagination
+
+- Replaced the records table's text-only previous/next controls with accessible icon buttons, a clear page indicator, and a visible record range at the bottom of the table. The existing five-record page size and paging behavior are unchanged.
+
+Verification for this task:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `git diff --check`: passed.
+
+## Latest task: dependent Ethiopia location selectors
+
+- Rebuilt `lib/location-tree.ts` from the root `et.xlsx` workbook, preserving its 1,625 active records, IDs, English names, Amharic names, types, and parent IDs.
+- Added dependent searchable selectors to the registration address step following the workbook hierarchy: Region → Zone → Woreda, plus Region → City Administration → Sub-City. Addis Ababa and Dire Dawa are handled as the workbook's top-level City Administrations with auto-filled city and no forced zone. Addis uses its 11 direct child `Woreda` rows in the Woreda selector; only rows typed `Sub-City` populate Sub-City, and Dire Dawa correctly has no child options because the workbook has none.
+- Replaced the Ethiopia-specific fragmented location fields with a single searchable, expandable Ethiopian Address Tree modeled on `mbf-agency\frontend\components\common\ethiopian-address-selector.tsx`. Selecting any node immediately closes the tree, stores its node ID, shows the formatted path, and synchronizes the existing address fields.
+- Child selections clear when a parent changes, country changes clear Ethiopia-specific location values, and Region/Zone appear in the review step.
+- Neon address persistence and server-side location-catalog validation remain a separate data-integration task because the current registration wizard still uses the mock repository.
+
+Verification for this task:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+- `pnpm lint`: blocked by the existing React Compiler error in `components/EthiopianDatePicker.tsx:41`; two existing raw `<img>` warnings remain.
+
+## Latest follow-up: print profile output
+
+- Added a print-only school header with the official logo and `ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት` name.
+- Print output now isolates the selected member profile, hides admin controls, omits empty profile fields and empty education/spiritual/professional sections, and keeps only filled address values.
+
+Verification for this follow-up:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+
+## Latest follow-up: isolated member printing
+
+- Changed the profile print action to create a dedicated print document containing only the selected member profile. The admin dashboard, backdrop, surrounding modal shell, and unused page space are no longer part of the print document.
+- The dedicated print document waits for profile images before opening the browser print dialog and retains the school header/logo and filled profile sections.
+
+Verification for this follow-up:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+
+## Latest follow-up: admin profile polish
+
+- Refined the member profile drawer with a compact identity header, member photo/status treatment, lighter admin controls, consistent information cards, and cleaner spacing.
+- Removed the duplicate photo block so the profile header carries the member identity cleanly.
+
+Verification for this follow-up:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+
+## Latest follow-up: centered profile modal
+
+- Changed the member profile from a full-height side drawer to a centered, rounded modal with a constrained scroll area while preserving the print-only layout overrides.
+
+Verification for this follow-up:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+
+## Latest follow-up: modal field ordering and completeness
+
+- Moved the Admin-only Save Fields panel to the bottom of the centered member modal.
+- Expanded the modal summary to include filled registration type, address, education/spiritual/professional dates and locations, uploaded form metadata, and Gubae contacts.
+
+Verification for this follow-up:
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with webpack.
+- `git diff --check`: passed.
+
 ## Latest task: local PostgreSQL authentication
 
 - Replaced the previous hosted-auth login with local PostgreSQL credentials and revocable HttpOnly sessions.
