@@ -7,5 +7,5 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage() {
   const staff = await getStaffContext();
   if (!staff) return <StaffAccessRequired />;
-  return <AdminConsole />;
+  return <AdminConsole isSuperAdmin={staff.roles.includes('super_admin')} />;
 }
