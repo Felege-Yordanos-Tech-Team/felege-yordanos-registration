@@ -8,6 +8,16 @@ This branch replaces the former hosted database/auth integration with Neon Postg
 
 ## Latest completed task
 
+- Added `db/neon-schema.sql`, a single paste-ready Neon SQL script containing all five migrations in dependency order inside one transaction. It creates the application tables, RLS policies, database functions, and login-rate-limit support; it does not create Neon Managed Auth users or passwords.
+
+Verification for this task:
+
+- Confirmed the consolidated script contains migrations `001` through `005` in order with one `begin;` and one `commit;`.
+- `git diff --check`: passed for the new script and status update.
+- The script was not executed against a live Neon database in this workspace.
+
+## Previous completed task
+
 - Updated the development script to invoke Next.js 16 with `--webpack`, matching the existing `webpack()` configuration and allowing `pnpm run dev` to start without the Turbopack configuration error.
 
 Verification for this task:
@@ -17,7 +27,7 @@ Verification for this task:
 - `pnpm lint`: passed with two existing `@next/next/no-img-element` warnings in `components/AdminConsole.tsx` and `components/RegistrationWizard.tsx`.
 - `pnpm build`: passed with webpack.
 
-## Previous completed task
+## Earlier completed task
 
 - Removed the saved-draft notice and its unused local draft detection from the public welcome page.
 - Allowed the public `/assets` subtree through the Neon Auth proxy so the official logo JPEG is served instead of being replaced by the welcome-page HTML.
