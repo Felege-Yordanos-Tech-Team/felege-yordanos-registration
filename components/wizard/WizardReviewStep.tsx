@@ -192,6 +192,8 @@ export function WizardReviewStep({
         >
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ReviewRow label="ሀገር / Country" value={draft.address.country} />
+            <ReviewRow label="Region" value={draft.address.region ?? ''} />
+            <ReviewRow label="Zone / City Administration" value={draft.address.zone ?? ''} />
             <ReviewRow label="ከተማ / City" value={draft.address.city} unverified={draft.address.cityUnverified} />
             <ReviewRow label="ክፍለ ከተማ / Sub City" value={draft.address.subCity} unverified={draft.address.subCityUnverified} />
             <ReviewRow label="ወረዳ / Woreda" value={draft.address.woreda} />

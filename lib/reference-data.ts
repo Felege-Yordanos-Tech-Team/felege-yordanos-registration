@@ -5,8 +5,6 @@ export const SCHOOL_INFO = {
     'የቦሌ ደብረ ሳሌም መድኃኔዓለም መጥምቁ ቅዱስ ዮሐንስ ወአቡነ አረጋዊ ካቴድራል ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት',
   shortNameAm: 'ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት',
   shortNameEn: 'Felege Yordanos Sunday School',
-  churchAffiliationEn:
-    'Bole Debre Salem Medhanealem, St. John the Baptist & Abune Aregawi Cathedral — EOTC',
   cohortStartEC: 1972,
   cohortEndEC: 2019,
   birthMinYearEC: 1920,

@@ -1,4 +1,5 @@
 import { compareEthiopianDates, isValidEthiopianDate } from './ethiopian-calendar';
+import { LOCATION_NODES } from './location-tree';
 import { FIELD_LIMITS, SCHOOL_INFO, normalizeOptionText } from './reference-data';
 import type {
   EducationEntry,
@@ -34,6 +35,18 @@ export function isValidEthiopianPhone(raw: string): boolean {
  */
 export function normalizePhoneForStorage(raw: string): string {
   return cleanPhoneInput(raw).slice(0, FIELD_LIMITS.phone);
+}
+
+/**
+ * Restricts phone input to digits (and an optional leading '+'),
+ * capped at 10 digits for local 09/07 numbers or 13 characters for +251 numbers.
+ */
+export function sanitizePhoneTyping(raw: string): string {
+  const hasPlus = raw.trimStart().startsWith('+');
+  const digits = raw.replace(/\D/g, '');
+  const cleaned = hasPlus ? `+${digits}` : digits;
+  const maxLen = cleaned.startsWith('+') ? 13 : 10;
+  return cleaned.slice(0, maxLen);
 }
 
 export function isValidEmail(raw: string): boolean {
@@ -224,6 +237,19 @@ export function validateStep3Address(draft: RegistrationDraft): FieldErrors {
       'ሀገር',
       'Country'
     );
+  }
+  if (draft.address.country.trim().toLowerCase() === 'ethiopia') {
+    const countryId = LOCATION_NODES.find(([, name, , type]) => type === 'Country' && name === 'Ethiopia')?.[0] ?? '';
+    const selectedArea = LOCATION_NODES.find(([, name, , type, parentId]) =>
+      name === (draft.address.region ?? '') &&
+      (type === 'Region' || (type === 'City Administration' && parentId === countryId)),
+    );
+    if (!selectedArea) {
+      errors.region = 'Please select a region.';
+    }
+    if (selectedArea?.[3] !== 'City Administration' && !normalizeOptionText(draft.address.zone ?? '')) {
+      errors.zone = 'Please select a zone or city administration.';
+    }
   }
   if (!normalizeOptionText(draft.address.city)) {
     errors.city = 'እባክዎ ከተማ ይምረጡ ወይም ያክሉ / Please select or add a city.';

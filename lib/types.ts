@@ -66,6 +66,9 @@ export interface PersonalInfo {
 
 export interface AddressInfo {
   country: string;
+  locationId?: string;
+  region?: string;
+  zone?: string;
   city: string;
   cityUnverified: boolean;
   subCity: string;

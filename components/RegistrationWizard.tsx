@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -28,10 +28,12 @@ import {
   SCHOOL_INFO,
   WIZARD_STEPS,
 } from '@/lib/reference-data';
+import { LOCATION_NODES } from '@/lib/location-tree';
 import { createEmptyDraft, memberRepository } from '@/lib/repository';
 import type { MemberRecord, RegistrationDraft } from '@/lib/types';
 import {
   type FieldErrors,
+  sanitizePhoneTyping,
   validateAllForSubmit,
   validateStep1Account,
   validateStep2Personal,
@@ -39,6 +41,10 @@ import {
   validateStep7Gubae,
 } from '@/lib/validation';
 import { DeleteConfirmButton } from './DeleteConfirmButton';
+import {
+  EthiopianAddressTreeSelector,
+  type EthiopianAddressTreeSelection,
+} from './EthiopianAddressTreeSelector';
 import { EthiopianDatePicker } from './EthiopianDatePicker';
 import { FormField, inputBaseClass, inputErrorClass } from './FormField';
 import { PublicHeader } from './PublicHeader';
@@ -69,6 +75,77 @@ export function RegistrationWizard() {
   const formCardRef = useRef<HTMLDivElement>(null);
   const submitLockRef = useRef(false);
 
+  const isEthiopia = draft.address.country.trim().toLowerCase() === 'ethiopia';
+  const ethiopiaCountryId = useMemo(
+    () => LOCATION_NODES.find(([, name, , type]) => type === 'Country' && name === 'Ethiopia')?.[0] ?? '',
+    [],
+  );
+  const locationRegions = useMemo(
+    () => LOCATION_NODES
+      .filter(([, , , type, parentId]) =>
+        type === 'Region' || (type === 'City Administration' && parentId === ethiopiaCountryId),
+      )
+      .map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b)),
+    [ethiopiaCountryId],
+  );
+  const selectedAreaNode = useMemo(
+    () => LOCATION_NODES.find(([, name, , type, parentId]) =>
+      name === (draft.address.region ?? '') &&
+      (type === 'Region' || (type === 'City Administration' && parentId === ethiopiaCountryId)),
+    ),
+    [draft.address.region, ethiopiaCountryId],
+  );
+  const selectedRegionId = selectedAreaNode?.[0] ?? '';
+  const isFederalCity = selectedAreaNode?.[3] === 'City Administration';
+  const locationZones = useMemo(
+    () => LOCATION_NODES
+      .filter(([, , , type, parentId]) => type === 'Zone' && parentId === selectedRegionId)
+      .map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b)),
+    [selectedRegionId],
+  );
+  const selectedZoneId = useMemo(
+    () => LOCATION_NODES.find(([, name, , type, parentId]) =>
+      type === 'Zone' && name === (draft.address.zone ?? '') && parentId === selectedRegionId,
+    )?.[0] ?? '',
+    [draft.address.zone, selectedRegionId],
+  );
+  const locationCities = useMemo(
+    () => {
+      if (isFederalCity && selectedAreaNode) return [selectedAreaNode[1]];
+      return LOCATION_NODES
+        .filter(([, , , type, parentId]) => type === 'City Administration' && parentId === selectedRegionId)
+        .map(([, name]) => name)
+        .sort((a, b) => a.localeCompare(b));
+    },
+    [isFederalCity, selectedAreaNode, selectedRegionId],
+  );
+  const selectedCityId = useMemo(
+    () => {
+      if (isFederalCity) return selectedRegionId;
+      return LOCATION_NODES.find(([, name, , type, parentId]) =>
+        type === 'City Administration' && name === draft.address.city && parentId === selectedRegionId,
+      )?.[0] ?? '';
+    },
+    [draft.address.city, isFederalCity, selectedRegionId],
+  );
+  const locationSubCities = useMemo(
+    () => LOCATION_NODES
+      .filter(([, , , type, parentId]) => type === 'Sub-City' && parentId === selectedCityId)
+      .map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b)),
+    [selectedCityId],
+  );
+  const locationWoredas = useMemo(
+    () => LOCATION_NODES
+      .filter(([, , , type, parentId]) =>
+        type === 'Woreda' && parentId === (isFederalCity ? selectedCityId : selectedZoneId),
+      )
+      .map(([, name]) => name)
+      .sort((a, b) => a.localeCompare(b)),
+    [isFederalCity, selectedCityId, selectedZoneId],
+  );
   // Hydrate saved draft once on client mount
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -104,6 +181,88 @@ export function RegistrationWizard() {
 
   const updateDraft = (updater: (prev: RegistrationDraft) => RegistrationDraft) => {
     setDraft((prev) => updater(prev));
+  };
+
+  const addressTreeValue = useMemo(() => {
+    const parts = [
+      draft.address.region ?? '',
+      draft.address.zone ?? '',
+      draft.address.city,
+      draft.address.subCity,
+      draft.address.woreda,
+    ].filter(Boolean);
+    const uniqueParts = [...new Set(parts)];
+    return uniqueParts.length > 0
+      ? {
+        nodeId: draft.address.locationId ?? '',
+        path: [],
+        formattedAddress: uniqueParts.join(', '),
+      }
+      : null;
+  }, [
+    draft.address.city,
+    draft.address.locationId,
+    draft.address.region,
+    draft.address.subCity,
+    draft.address.woreda,
+    draft.address.zone,
+  ]);
+
+  const handleAddressTreeChange = (selection: EthiopianAddressTreeSelection | null) => {
+    if (!selection) {
+      updateDraft((prev) => ({
+        ...prev,
+        address: {
+          ...prev.address,
+          locationId: '',
+          region: '',
+          zone: '',
+          city: '',
+          cityUnverified: false,
+          subCity: '',
+          subCityUnverified: false,
+          woreda: '',
+        },
+      }));
+      clearErrorKey('region');
+      clearErrorKey('zone');
+      clearErrorKey('city');
+      clearErrorKey('subCity');
+      clearErrorKey('woreda');
+      return;
+    }
+
+    const path = selection.path.filter((node) => node[3] !== 'Country');
+    const regionNode = path.find((node) => node[3] === 'Region');
+    const cityNode = path.find((node) => node[3] === 'City Administration');
+    const zoneNode = path.find((node) => node[3] === 'Zone');
+    const subCityNode = path.find((node) => node[3] === 'Sub-City');
+    const woredaNodes = path.filter((node) => node[3] === 'Woreda');
+    const selectedNode = path[path.length - 1];
+    const cityAdministrationIsTopLevel = cityNode?.[4] === ethiopiaCountryId;
+    const firstCityWoreda = cityAdministrationIsTopLevel ? woredaNodes[0] : undefined;
+    const lastWoreda = woredaNodes[woredaNodes.length - 1];
+    const selectedDirectCityWoreda = firstCityWoreda && selectedNode?.[0] === firstCityWoreda[0];
+
+    updateDraft((prev) => ({
+      ...prev,
+      address: {
+        ...prev.address,
+        locationId: selection.nodeId,
+        region: regionNode?.[1] ?? (cityAdministrationIsTopLevel ? cityNode?.[1] ?? '' : ''),
+        zone: zoneNode?.[1] ?? '',
+        city: cityNode?.[1] ?? '',
+        cityUnverified: false,
+        subCity: subCityNode?.[1] ?? firstCityWoreda?.[1] ?? '',
+        subCityUnverified: false,
+        woreda: selectedDirectCityWoreda ? '' : lastWoreda?.[1] ?? '',
+      },
+    }));
+    clearErrorKey('region');
+    clearErrorKey('zone');
+    clearErrorKey('city');
+    clearErrorKey('subCity');
+    clearErrorKey('woreda');
   };
 
   const validateCurrentStep = (step: number): FieldErrors => {
@@ -248,7 +407,7 @@ export function RegistrationWizard() {
   /* ---------------- Confirmation Receipt ---------------- */
   if (submittedRecord) {
     return (
-      <div className="min-h-screen bg-parchment">
+      <div className="min-h-dvh">
         <PublicHeader
           rightSlot={
             <button
@@ -261,78 +420,31 @@ export function RegistrationWizard() {
           }
         />
 
-        <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
-          <div className="rounded-lg border border-parchment-rule bg-white p-5 sm:p-10 shadow-sm">
-            <div className="flex flex-col items-center text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-forest-tint text-forest">
-                <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
-              </div>
-              <h1 className="mt-4 text-xl font-bold text-ink sm:text-2xl">
-                ምዝገባዎ በተሳካ ሁኔታ ተልኳል
-              </h1>
-              <p className="mt-1 font-serif text-base text-ink-muted">
-                Registration submitted successfully
-              </p>
-              <p className="mt-3 text-sm text-ink-muted break-words">
-                {SCHOOL_INFO.officialNameAm}
-              </p>
+        <main className="mx-auto flex max-w-lg items-center px-4 py-12 sm:px-6 sm:py-20">
+          <div className="w-full rounded-2xl border border-parchment-border bg-surface p-8 text-center shadow-md sm:p-10">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-forest-tint text-forest">
+              <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
             </div>
-
-            <div className="manuscript-rule my-6" />
-
-            <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-xs text-ink-muted">የምዝገባ ኮድ / Reference Code</dt>
-                <dd className="mt-0.5 text-lg font-bold text-maroon tabular-nums">
-                  {submittedRecord.referenceCode}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-ink-muted">ሁኔታ / Current Status</dt>
-                <dd className="mt-0.5 font-semibold text-ink">
-                  Inactive — በአስተዳዳሪ ማረጋገጫ ላይ / Pending verification
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-ink-muted">ሙሉ ስም / Full Name</dt>
-                <dd className="mt-0.5 font-medium text-ink break-words">
-                  {submittedRecord.account.name} {submittedRecord.account.fatherName}{' '}
-                  {submittedRecord.personal.grandfatherName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-ink-muted">የምዝገባ ቀን / Registration Date</dt>
-                <dd className="mt-0.5 font-medium text-ink tabular-nums">
-                  {formatEthiopianDate(submittedRecord.personal.registrationDate, {
-                    includeEnglish: true,
-                  })}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="mt-6 rounded-md border border-forest/25 bg-forest-tint/60 p-4 text-xs text-ink">
-              <p className="font-semibold text-forest">
-                የረቂቅ መረጃ ከመሣሪያዎ ተሰርዟል / Local draft deleted automatically.
-              </p>
-              <p className="mt-1 leading-relaxed text-ink-muted">
-                ይህ UI-only ማሳያ ስለሆነ መረጃው በአሳሽዎ mock ማከማቻ ውስጥ ብቻ ተቀምጧል፤ በቀጣይ ከNeon Postgres እና private Neon Object Storage ጋር ይገናኛል።
-              </p>
-            </div>
+            <h1 className="mt-4 text-xl font-bold text-ink sm:text-2xl">
+              በተሳካ ሁኔታ ተቀምጧል
+            </h1>
+            <p className="mt-1.5 text-base font-medium text-ink-muted">
+              Saved successfully
+            </p>
 
             <div className="no-print mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md border border-parchment-rule bg-white px-5 py-2 text-sm font-medium text-ink hover:bg-parchment"
+                onClick={startFreshRegistration}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-parchment-rule bg-white px-5 py-2.5 text-sm font-semibold text-ink hover:bg-parchment"
               >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                <span>ደረሰኝ አትም / Print Receipt</span>
+                <span>አዲስ ምዝገባ / New Registration</span>
               </button>
               <Link
-                href="/"
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-md bg-maroon px-5 py-2 text-sm font-semibold text-white hover:bg-maroon-light"
+                href="/admin"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
               >
-                <span>ወደ ዋና ገጽ / Back Home</span>
+                <span>ዳሽቦርድ / Dashboard</span>
               </Link>
             </div>
           </div>
@@ -348,7 +460,7 @@ export function RegistrationWizard() {
     : undefined;
 
   return (
-    <div className="min-h-screen bg-parchment">
+    <div className="min-h-dvh">
       <PublicHeader
         rightSlot={
           <button
@@ -403,14 +515,9 @@ export function RegistrationWizard() {
             <h1 className="text-base font-bold text-maroon sm:text-xl">
               የአባላት ምዝገባ ቅጽ{' '}
               <span className="font-serif text-sm font-normal text-ink-muted sm:text-base">
-                / Member Registration (1972–2019 E.C.)
+                / Member Registration
               </span>
             </h1>
-            {lastSavedLabel && (
-              <span role="status" className="text-xs font-medium text-forest tabular-nums">
-                {lastSavedLabel}
-              </span>
-            )}
           </div>
 
           <div className="mt-3">
@@ -576,7 +683,7 @@ export function RegistrationWizard() {
                   labelAm="ስልክ ቁጥር"
                   labelEn="Phone Number"
                   required
-                  hint="+251 9XXXXXXXX / +251 7XXXXXXXX / 09XXXXXXXX / 07XXXXXXXX"
+                  hint="09XXXXXXXX / 07XXXXXXXX (10 digits) or +2519XXXXXXXX / +2517XXXXXXXX"
                   error={errors.phone}
                 >
                   <input
@@ -584,18 +691,19 @@ export function RegistrationWizard() {
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    maxLength={FIELD_LIMITS.phone}
+                    maxLength={13}
                     value={draft.account.phone}
                     aria-invalid={Boolean(errors.phone)}
                     aria-describedby={errors.phone ? 'account-phone-error' : 'account-phone-hint'}
                     onChange={(e) => {
+                      const nextPhone = sanitizePhoneTyping(e.target.value);
                       updateDraft((prev) => ({
                         ...prev,
-                        account: { ...prev.account, phone: e.target.value },
+                        account: { ...prev.account, phone: nextPhone },
                       }));
                       clearErrorKey('phone');
                     }}
-                    placeholder="+251 9XXXXXXXX ወይም 09XXXXXXXX"
+                    placeholder="0919145248 / 07XXXXXXXX / +251919145248"
                     className={`${inputBaseClass} tabular-nums ${errors.phone ? inputErrorClass : ''}`}
                   />
                 </FormField>
@@ -1154,9 +1262,24 @@ export function RegistrationWizard() {
                     value={draft.address.country}
                     aria-invalid={Boolean(errors.country)}
                     onChange={(e) => {
+                      const country = e.target.value;
                       updateDraft((prev) => ({
                         ...prev,
-                        address: { ...prev.address, country: e.target.value },
+                        address: {
+                          ...prev.address,
+                          country,
+                          ...(country.trim().toLowerCase() !== 'ethiopia'
+                            ? {
+                              region: '',
+                              zone: '',
+                              city: '',
+                              cityUnverified: false,
+                              subCity: '',
+                              subCityUnverified: false,
+                              woreda: '',
+                            }
+                            : {}),
+                        },
                       }));
                       clearErrorKey('country');
                     }}
@@ -1165,22 +1288,73 @@ export function RegistrationWizard() {
                   />
                 </FormField>
 
+                <div className={isEthiopia ? 'hidden' : 'contents'}>
+                {isEthiopia && (
+                  <>
+                    <FormField id="address-region" labelAm="Region / City Administration" labelEn="Region / City Administration" required error={errors.region}>
+                      <SearchableCombobox
+                        id="address-region"
+                        options={locationRegions}
+                        value={draft.address.region ?? ''}
+                        placeholder="Select region or city administration"
+                        error={errors.region}
+                        onChange={(val) => {
+                          const federalCity = LOCATION_NODES.find(([, name, , type, parentId]) =>
+                            type === 'City Administration' && parentId === ethiopiaCountryId && name === val,
+                          );
+                          updateDraft((prev) => ({
+                            ...prev,
+                            address: {
+                              ...prev.address,
+                              region: val,
+                              zone: '',
+                              city: federalCity ? val : '',
+                              subCity: '',
+                              woreda: '',
+                            },
+                          }));
+                          clearErrorKey('region');
+                          clearErrorKey('zone');
+                        }}
+                      />
+                    </FormField>
+
+                    <FormField id="address-zone" labelAm="Zone" labelEn="Zone" required={!isFederalCity} error={errors.zone}>
+                      <SearchableCombobox
+                        id="address-zone"
+                        options={locationZones}
+                        value={draft.address.zone ?? ''}
+                        disabled={!draft.address.region || isFederalCity}
+                        placeholder={isFederalCity ? 'Not applicable for this city administration' : draft.address.region ? 'Select zone' : 'Select region first'}
+                        error={errors.zone}
+                        onChange={(val) => {
+                          updateDraft((prev) => ({
+                            ...prev,
+                            address: { ...prev.address, zone: val, woreda: '' },
+                          }));
+                          clearErrorKey('zone');
+                        }}
+                      />
+                    </FormField>
+                  </>
+                )}
+
                 <FormField
                   id="address-city"
                   labelAm="ከተማ"
                   labelEn="City"
                   required
-                  unverified={draft.address.cityUnverified}
                   error={errors.city}
                 >
                   <SearchableCombobox
                     id="address-city"
-                    options={REFERENCE_OPTIONS.city}
+                    options={isEthiopia ? locationCities : REFERENCE_OPTIONS.city}
                     value={draft.address.city}
                     isUnverified={draft.address.cityUnverified}
-                    allowCustom
+                    allowCustom={!isEthiopia}
+                    disabled={isEthiopia && (!draft.address.region || isFederalCity)}
                     labelHint="ከተማ / City"
-                    placeholder="Select city / ከተማ ይምረጡ"
+                    placeholder="Select or type city / ከተማ ይምረጡ ወይም ይጻፉ"
                     error={errors.city}
                     onChange={(val, unverified) => {
                       updateDraft((prev) => ({
@@ -1188,6 +1362,7 @@ export function RegistrationWizard() {
                         address: {
                           ...prev.address,
                           city: val,
+                          subCity: '',
                           cityUnverified: unverified,
                         },
                       }));
@@ -1196,51 +1371,117 @@ export function RegistrationWizard() {
                   />
                 </FormField>
 
-                {/* Sub city: Reference HTML has 0 options — FREE TEXT with zero invented names */}
                 <FormField
                   id="address-subcity"
                   labelAm="ክፍለ ከተማ"
                   labelEn="Sub City"
-                  hint="በማጣቀሻው ፋይል ውስጥ ዝርዝር ስለሌለ በጽሁፍ ያስገቡ (ያልተረጋገጠ ሆኖ ይቀመጣል) / Free text — no preset names."
-                  unverified={draft.address.subCityUnverified && Boolean(draft.address.subCity.trim())}
                   error={errors.subCity}
                 >
-                  <input
-                    id="address-subcity"
-                    type="text"
-                    maxLength={FIELD_LIMITS.customOption}
-                    value={draft.address.subCity}
-                    onChange={(e) =>
-                      updateDraft((prev) => ({
-                        ...prev,
-                        address: {
-                          ...prev.address,
-                          subCity: e.target.value,
-                          subCityUnverified: Boolean(e.target.value.trim()),
-                        },
-                      }))
-                    }
-                    placeholder="ክፍለ ከተማ ያስገቡ / Enter sub city"
-                    className={inputBaseClass}
-                  />
+                  {isEthiopia ? (
+                    <SearchableCombobox
+                      id="address-subcity"
+                      options={locationSubCities}
+                      value={draft.address.subCity}
+                      isUnverified={draft.address.subCityUnverified}
+                      disabled={!draft.address.city || locationSubCities.length === 0}
+                      placeholder={draft.address.city
+                        ? locationSubCities.length > 0
+                          ? 'Select sub city'
+                          : 'No sub-city listed in Excel'
+                        : 'Select city first'}
+                      error={errors.subCity}
+                      onChange={(val, unverified) => {
+                        updateDraft((prev) => ({
+                          ...prev,
+                          address: {
+                            ...prev.address,
+                            subCity: val,
+                            subCityUnverified: unverified,
+                          },
+                        }));
+                        clearErrorKey('subCity');
+                      }}
+                    />
+                  ) : (
+                    <input
+                      id="address-subcity"
+                      type="text"
+                      maxLength={FIELD_LIMITS.customOption}
+                      value={draft.address.subCity}
+                      onChange={(e) =>
+                        updateDraft((prev) => ({
+                          ...prev,
+                          address: {
+                            ...prev.address,
+                            subCity: e.target.value,
+                            subCityUnverified: false,
+                          },
+                        }))
+                      }
+                      placeholder="ክፍለ ከተማ ያስገቡ / Enter sub city"
+                      className={inputBaseClass}
+                    />
+                  )}
                 </FormField>
 
                 <FormField id="address-woreda" labelAm="ወረዳ" labelEn="Woreda" error={errors.woreda}>
-                  <input
-                    id="address-woreda"
-                    type="text"
-                    maxLength={FIELD_LIMITS.addressShort}
-                    value={draft.address.woreda}
-                    onChange={(e) =>
-                      updateDraft((prev) => ({
-                        ...prev,
-                        address: { ...prev.address, woreda: e.target.value },
-                      }))
-                    }
-                    placeholder="Enter woreda"
-                    className={inputBaseClass}
-                  />
+                  {isEthiopia ? (
+                    <SearchableCombobox
+                      id="address-woreda"
+                      options={locationWoredas}
+                      value={draft.address.woreda}
+                      disabled={isFederalCity
+                        ? !draft.address.city || locationWoredas.length === 0
+                        : !draft.address.zone}
+                      placeholder={isFederalCity
+                        ? locationWoredas.length > 0 ? 'Select woreda' : 'No woreda listed in Excel'
+                        : draft.address.zone ? 'Select woreda or town' : 'Select zone first'}
+                      error={errors.woreda}
+                      onChange={(val) => {
+                        updateDraft((prev) => ({
+                          ...prev,
+                          address: { ...prev.address, woreda: val },
+                        }));
+                        clearErrorKey('woreda');
+                      }}
+                    />
+                  ) : (
+                    <input
+                      id="address-woreda"
+                      type="text"
+                      maxLength={FIELD_LIMITS.addressShort}
+                      value={draft.address.woreda}
+                      onChange={(e) =>
+                        updateDraft((prev) => ({
+                          ...prev,
+                          address: { ...prev.address, woreda: e.target.value },
+                        }))
+                      }
+                      placeholder="Enter woreda"
+                      className={inputBaseClass}
+                    />
+                  )}
                 </FormField>
+
+                </div>
+
+                {isEthiopia && (
+                  <FormField
+                    id="address-tree"
+                    labelAm="አድራሻ"
+                    labelEn="Address"
+                    required
+                    error={errors.region ?? errors.zone ?? errors.city}
+                    fullWidth
+                  >
+                    <EthiopianAddressTreeSelector
+                      value={addressTreeValue}
+                      onChange={handleAddressTreeChange}
+                      error={errors.region ?? errors.zone ?? errors.city}
+                      placeholder="Select address / አድራሻ ይምረጡ"
+                    />
+                  </FormField>
+                )}
 
                 <FormField id="address-sefer" labelAm="ሰፈር" labelEn="Sefer" error={errors.sefer}>
                   <input
