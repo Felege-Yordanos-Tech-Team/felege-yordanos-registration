@@ -1,5 +1,37 @@
 # Project Status
 
+## Current task: production registration and Neon Object Storage
+
+Connected the staff registration wizard to the existing PostgreSQL registration function and Neon Object Storage signed-upload flow. Submitting now creates or idempotently retries the database member, uploads the selected compressed photo and/or registration form, finalizes validated private objects, and links them through `member_files`. State-changing registration/storage routes now require same-origin requests; upload staging paths are bound to the staff user and member; finalization is retry-safe and does not delete a committed object when staging cleanup fails.
+
+### Changed files
+
+- `app/api/registration/route.ts` adds the authenticated registration endpoint.
+- `app/api/storage/upload-url/route.ts` binds upload tickets to an active member and enforces same-origin requests.
+- `app/api/storage/finalize/route.ts` hardens path validation, idempotency, concurrency cleanup, and committed-object safety.
+- `lib/server/registration-payload.ts` maps the wizard draft to the existing `register_staff_member` database function.
+- `lib/storage/client.ts` performs browser signed uploads and finalization.
+- `db/migrations/011_address_hierarchy.sql` and `db/neon-schema.sql` persist the selected region, zone, and location ID.
+- `lib/types.ts` records the server-created file ID in stored file metadata.
+- `components/RegistrationWizard.tsx` submits to the production endpoint and retains selected binaries only in memory.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- Focused ESLint: passed with the existing `@next/next/no-img-element` warning in `RegistrationWizard.tsx`.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack.
+- `pnpm test:storage`: test skipped because Object Storage credentials are not configured in this shell.
+- `pnpm test:db`: tests skipped because local Postgres is unavailable.
+- `pnpm test:auth`: tests skipped because the auth test app fixture is not configured.
+
+### Known limitations
+
+- The admin dashboard still uses its existing localStorage repository; this task makes registration and file storage production-backed but does not migrate the full admin read/list/edit repository.
+- A browser refresh loses the in-memory selected binary; the wizard asks the user to select it again before submitting.
+- Abandoned staging objects still need an operational cleanup job.
+- The database member is created before Object Storage finalization; if a file upload is interrupted, retrying the same submission is idempotent and completes the missing file.
+
 ## Current task: rural Ethiopian address validation
 
 Fixed the address validator so a selected rural path such as region → zone → woreda does not incorrectly require a city. City remains required for non-Ethiopian addresses and paths containing a City Administration.

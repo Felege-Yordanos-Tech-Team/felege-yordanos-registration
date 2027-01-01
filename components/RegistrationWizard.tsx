@@ -30,6 +30,7 @@ import {
 } from '@/lib/reference-data';
 import { LOCATION_NODES } from '@/lib/location-tree';
 import { createEmptyDraft, memberRepository } from '@/lib/repository';
+import { uploadRegistrationFile } from '@/lib/storage/client';
 import type { MemberRecord, RegistrationDraft } from '@/lib/types';
 import {
   type FieldErrors,
@@ -74,6 +75,8 @@ export function RegistrationWizard() {
 
   const formCardRef = useRef<HTMLDivElement>(null);
   const submitLockRef = useRef(false);
+  const photoUploadFileRef = useRef<File | null>(null);
+  const formUploadFileRef = useRef<File | null>(null);
 
   const isEthiopia = draft.address.country.trim().toLowerCase() === 'ethiopia';
   const ethiopiaCountryId = useMemo(
@@ -301,6 +304,11 @@ export function RegistrationWizard() {
     setPhotoStatus('እባክዎ ይጠብቁ፣ ፎቶው እየታመቀ ነው... / Compressing...');
     try {
       const compressed = await compressPhotoFile(file, draft.id);
+      if (!compressed.previewDataUrl) throw new Error('The compressed photo preview is unavailable.');
+      const compressedBlob = await (await fetch(compressed.previewDataUrl)).blob();
+      photoUploadFileRef.current = new File([compressedBlob], compressed.fileName, {
+        type: compressed.mimeType,
+      });
       updateDraft((prev) => ({
         ...prev,
         personal: { ...prev.personal, photo: compressed },
@@ -332,6 +340,7 @@ export function RegistrationWizard() {
         return;
       }
       const meta = await readFormFileMeta(file, draft.id, detectedKind);
+      formUploadFileRef.current = file;
       updateDraft((prev) => ({
         ...prev,
         personal: { ...prev.personal, formFile: meta },
@@ -357,7 +366,98 @@ export function RegistrationWizard() {
     submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const created = await memberRepository.submitMember(draft);
+      if (draft.personal.photo && !photoUploadFileRef.current) {
+        throw new Error('Please select the photo again before submitting.');
+      }
+      if (draft.personal.formFile && !formUploadFileRef.current) {
+        throw new Error('Please select the registration form again before submitting.');
+      }
+
+      const draftForServer: RegistrationDraft = {
+        ...draft,
+        personal: {
+          ...draft.personal,
+          photo: draft.personal.photo
+            ? { ...draft.personal.photo, previewDataUrl: undefined }
+            : null,
+          formFile: draft.personal.formFile
+            ? { ...draft.personal.formFile, previewDataUrl: undefined }
+            : null,
+        },
+      };
+      const registrationResponse = await fetch('/api/registration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ draft: draftForServer }),
+      });
+      if (!registrationResponse.ok) {
+        let message = 'Registration could not be saved.';
+        try {
+          const body = (await registrationResponse.json()) as { error?: string };
+          if (body.error) message = body.error;
+        } catch {
+          // Keep the stable fallback when the response is not JSON.
+        }
+        throw new Error(message);
+      }
+      const registration = (await registrationResponse.json()) as {
+        memberId: string;
+        referenceCode: string;
+      };
+
+      let submittedPhoto = draft.personal.photo;
+      let submittedFormFile = draft.personal.formFile;
+      if (photoUploadFileRef.current) {
+        setPhotoStatus('Uploading photo...');
+        const uploadedPhoto = await uploadRegistrationFile(photoUploadFileRef.current, 'photo', registration.memberId);
+        submittedPhoto = draft.personal.photo
+          ? {
+            ...draft.personal.photo,
+            fileId: uploadedPhoto.id,
+            storagePath: uploadedPhoto.storage_path,
+            sizeBytes: uploadedPhoto.size_bytes,
+            mimeType: uploadedPhoto.detected_mime_type,
+          }
+          : null;
+      }
+      if (formUploadFileRef.current) {
+        setFormFileStatus('Uploading registration form...');
+        const uploadedForm = await uploadRegistrationFile(formUploadFileRef.current, 'form', registration.memberId);
+        submittedFormFile = draft.personal.formFile
+          ? {
+            ...draft.personal.formFile,
+            fileId: uploadedForm.id,
+            storagePath: uploadedForm.storage_path,
+            sizeBytes: uploadedForm.size_bytes,
+            mimeType: uploadedForm.detected_mime_type,
+          }
+          : null;
+      }
+
+      const submittedAt = new Date().toISOString();
+      const created: MemberRecord = {
+        id: registration.memberId,
+        referenceCode: registration.referenceCode,
+        documentNumber: '',
+        membershipType: '',
+        status: 'Inactive',
+        account: draft.account,
+        personal: {
+          ...draft.personal,
+          photo: submittedPhoto,
+          formFile: submittedFormFile,
+        },
+        address: draft.address,
+        education: draft.education,
+        spiritual: draft.spiritual,
+        professional: draft.professional,
+        gubae: draft.gubae,
+        consentAcceptedAt: submittedAt,
+        submittedAt,
+        updatedAt: submittedAt,
+        customOptions: [],
+      };
+      memberRepository.clearDraft();
       setSubmittedRecord(created);
       setLastSavedLabel('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -382,6 +482,8 @@ export function RegistrationWizard() {
     setPhotoStatus('');
     setFormFileError('');
     setFormFileStatus('');
+    photoUploadFileRef.current = null;
+    formUploadFileRef.current = null;
     setSubmitError('');
     setLastSavedLabel('መረጃው ጠፍቷል / Cleared');
     setConfirmClearOpen(false);
@@ -397,6 +499,8 @@ export function RegistrationWizard() {
     setPhotoStatus('');
     setFormFileError('');
     setFormFileStatus('');
+    photoUploadFileRef.current = null;
+    formUploadFileRef.current = null;
     setSubmitError('');
     setLastSavedLabel('');
   };
@@ -773,6 +877,7 @@ export function RegistrationWizard() {
                             ...prev,
                             personal: { ...prev.personal, photo: null },
                           }));
+                          photoUploadFileRef.current = null;
                           setPhotoStatus('');
                         }}
                       />
@@ -1122,6 +1227,7 @@ export function RegistrationWizard() {
                                 ...prev,
                                 personal: { ...prev.personal, formFile: null },
                               }));
+                              formUploadFileRef.current = null;
                               setFormFileStatus('');
                             }}
                           />

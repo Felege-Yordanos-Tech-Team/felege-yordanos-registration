@@ -7,6 +7,7 @@ export interface EthiopianDate {
 }
 
 export interface StoredFileMeta {
+  fileId?: string;
   fileName: string;
   mimeType: string;
   sizeBytes: number;

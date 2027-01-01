@@ -136,7 +136,9 @@ create table public.members (
 
 create table public.addresses (
   id uuid primary key default gen_random_uuid(), member_id uuid not null unique references public.members(id) on delete cascade,
-  country text not null check (char_length(country) <= 80), city text not null check (char_length(city) <= 120),
+  country text not null check (char_length(country) <= 80), region text not null default '' check (char_length(region) <= 80),
+  zone text not null default '' check (char_length(zone) <= 80), location_id text not null default '' check (char_length(location_id) <= 40),
+  city text not null check (char_length(city) <= 120),
   city_unverified boolean not null default false, sub_city text not null default '' check (char_length(sub_city) <= 120),
   sub_city_unverified boolean not null default false, woreda text not null default '' check (char_length(woreda) <= 40),
   sefer text not null default '' check (char_length(sefer) <= 80), house_number text not null default '' check (char_length(house_number) <= 40),

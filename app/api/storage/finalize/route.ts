@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getStaffContext } from '@/lib/authz';
+import { isSameOriginRequest } from '@/lib/auth/server';
 import { withUserTransaction } from '@/lib/db/server';
 import { processUpload, type UploadKind } from '@/lib/server/file-validation';
 import { deleteObject, downloadObject, STORAGE_BUCKETS, uploadObject } from '@/lib/storage/server';
@@ -10,12 +11,16 @@ export const dynamic = 'force-dynamic';
 const STORAGE_LIMIT_BYTES = 5_000_000_000;
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const staff = await getStaffContext();
   if (!staff) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
   let bucket: string | undefined;
   let stagingPath: string | undefined;
   let finalPath: string | undefined;
+  let finalObjectCommitted = false;
   try {
     const body = (await request.json()) as {
       bucket?: string; stagingPath?: string; kind?: UploadKind; memberId?: string; originalFileName?: string; uploadId?: string;
@@ -23,7 +28,15 @@ export async function POST(request: Request) {
     if (body.kind !== 'photo' && body.kind !== 'form') throw new Error('Invalid upload kind.');
     bucket = STORAGE_BUCKETS[body.kind];
     stagingPath = body.stagingPath;
-    if (!body.memberId || !body.uploadId || !stagingPath?.startsWith(`staging/${staff.userId}/`) || body.bucket !== bucket) {
+    if (
+      !body.memberId ||
+      !/^[0-9a-f-]{36}$/i.test(body.memberId) ||
+      !body.uploadId ||
+      !/^[0-9a-f-]{36}$/i.test(body.uploadId) ||
+      !stagingPath ||
+      !new RegExp(`^staging/${staff.userId}/${body.memberId}/[0-9a-f-]{36}\\.(?:jpg|jpeg|png|pdf)$`, 'i').test(stagingPath) ||
+      body.bucket !== bucket
+    ) {
       throw new Error('Upload path, bucket, or member is invalid.');
     }
 
@@ -44,6 +57,17 @@ export async function POST(request: Request) {
       }
       const member = await client.query(`select id from public.members where id = $1 and deleted_at is null`, [body.memberId]);
       if (!member.rowCount) throw new Error('Member not found.');
+      const current = await client.query<{
+        id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string;
+      }>(
+        `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type
+           from public.member_files
+          where member_id = $1 and file_kind = $2 and deleted_at is null`,
+        [body.memberId, body.kind],
+      );
+      if (current.rowCount) {
+        return { file: current.rows[0], idempotent: true, usedBytes: 0 };
+      }
       return { file: null, idempotent: false, usedBytes: 0 };
     });
 
@@ -74,8 +98,12 @@ export async function POST(request: Request) {
       } catch (error) {
         if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
           const concurrent = await client.query<{ id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string }>(
-            `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type from public.member_files where upload_id = $1`,
-            [body.uploadId],
+            `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type
+               from public.member_files
+              where upload_id = $1 or (member_id = $2 and file_kind = $3 and deleted_at is null)
+              order by (upload_id = $1) desc
+              limit 1`,
+            [body.uploadId, body.memberId, body.kind],
           );
           const row = concurrent.rows[0];
           if (row && row.member_id === body.memberId && row.file_kind === body.kind && row.bucket_name === bucket) {
@@ -95,8 +123,12 @@ export async function POST(request: Request) {
       return { file: inserted.rows[0], usedBytes: Number(usage.rows[0]?.used_bytes ?? 0), idempotent: false };
     });
 
-    await deleteObject(bucket, stagingPath);
-    if (file.idempotent) return NextResponse.json({ file: file.file, idempotent: true });
+    if (!file.idempotent) finalObjectCommitted = true;
+    await deleteObject(bucket, stagingPath).catch(() => undefined);
+    if (file.idempotent) {
+      if (finalPath) await deleteObject(bucket, finalPath).catch(() => undefined);
+      return NextResponse.json({ file: file.file, idempotent: true });
+    }
     return NextResponse.json({
       file: file.file,
       storageWarning: file.usedBytes >= STORAGE_LIMIT_BYTES * 0.8,
@@ -104,7 +136,7 @@ export async function POST(request: Request) {
       storageLimitBytes: STORAGE_LIMIT_BYTES,
     });
   } catch (error) {
-    if (bucket && finalPath) await deleteObject(bucket, finalPath).catch(() => undefined);
+    if (bucket && finalPath && !finalObjectCommitted) await deleteObject(bucket, finalPath).catch(() => undefined);
     if (bucket && stagingPath) await deleteObject(bucket, stagingPath).catch(() => undefined);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Upload finalization failed.' }, { status: 400 });
   }
