@@ -25,7 +25,12 @@ Created a fresh Neon PostgreSQL 18 project in `aws-us-east-2`, applied migration
 - Neon private storage put/get/delete check: passed.
 - Admin account bootstrap: completed; password is scrypt-hashed and was not printed.
 - Vercel project and GitHub link: created and confirmed; production env names configured without displaying values.
-- Production deployment, HTTPS, production sign-in, and live app routes: not yet verified.
+- Vercel production deployment: ready from GitHub `main`; `bolefyportal.vercel.app` is assigned to the deployment.
+- Production HTTPS homepage: `curl.exe --silent --show-error --location --head` returned HTTP 200 with Vercel HTTPS/HSTS headers.
+- `pnpm test:auth` against production: passed login/session/logout; second role/deactivation test skipped because it requires a second staff fixture.
+- Authenticated production `/admin` and `/api/storage/usage`: both returned HTTP 200.
+- Recent Vercel production runtime error query (10 minutes): zero records.
+- GitHub repository `Hossiy21/felege-yordanos-registration` is connected to Vercel with production branch `main`; the reviewed code was pushed.
 
 ### Open issue
 
