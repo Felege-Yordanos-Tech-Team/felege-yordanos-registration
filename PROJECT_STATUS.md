@@ -1,5 +1,23 @@
 # Project Status
 
+## Current task: member-named storage objects
+
+Finalized storage objects use the member's first, father, and grandfather names from Neon plus the document label: `Name Photo <unique-object-id>.jpg` or `Name Files <unique-object-id>.<ext>`. The database's display filename omits the unique ID (`Name Photo.jpg` / `Name Files.pdf`). Names preserve Unicode, remove control characters and path separators, respect the 120-character metadata limit, and use a fresh object ID per attempt so concurrent retries cannot overwrite or delete the committed object. Finalization rechecks the member name when recording metadata.
+
+### Changed files
+
+- `app/api/storage/finalize/route.ts` derives file naming from the canonical member row, saves the friendly filename to metadata, rechecks the name before the insert, and handles uniqueness conflicts without aborting its transaction.
+- `lib/server/member-file-name.ts` sanitizes names and generates collision-resistant display/storage names.
+- `tests/storage-file-name.test.mjs` covers photo/form labels, uniqueness, Unicode preservation, and sanitization.
+
+### Verification
+
+- `node --experimental-strip-types tests/storage-file-name.test.mjs`: 5 passed.
+- `pnpm exec eslint app/api/storage/finalize/route.ts lib/server/member-file-name.ts tests/storage-file-name.test.mjs`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed.
+- Independent security/data review: no remaining blockers. The reviewer confirmed that fresh per-attempt storage keys plus `ON CONFLICT DO NOTHING` prevent concurrent retries from deleting or overwriting the committed object.
+
 ## Current task: broader photo input and browser upload fix
 
 Photo selection now accepts standard raster image types, checks file signatures for JPEG, PNG, GIF, WebP, BMP, TIFF, AVIF, and HEIC, then normalizes decoded images to JPEG. Replaced the browser `fetch(data:)` conversion that surfaced as “Failed to fetch” with a validated local base64-to-Blob conversion. SVG and non-image files remain rejected; HEIC/AVIF decoding depends on browser support.
