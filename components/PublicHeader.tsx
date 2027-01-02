@@ -18,7 +18,7 @@ export function PublicHeader({ rightSlot }: PublicHeaderProps) {
       <div
         className={
           rightSlot
-            ? 'mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-y-3 sm:px-6'
+            ? 'mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-3 gap-y-2.5 px-4 py-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-y-3 sm:px-6'
             : 'mx-auto flex max-w-5xl items-center justify-center px-4 py-3 sm:px-6'
         }
       >
@@ -35,7 +35,7 @@ export function PublicHeader({ rightSlot }: PublicHeaderProps) {
         </Link>
 
         {rightSlot && (
-          <div className="flex w-full shrink-0 items-center justify-start gap-2 sm:w-auto sm:justify-self-end">
+          <div className="flex w-full shrink-0 items-center justify-center gap-2 sm:w-auto sm:justify-self-end">
             {rightSlot}
           </div>
         )}
