@@ -5,6 +5,7 @@ import { isSameOriginRequest } from '@/lib/auth/server';
 import { toRegistrationPayload } from '@/lib/server/registration-payload';
 import type { RegistrationDraft } from '@/lib/types';
 import { validateAllForSubmit } from '@/lib/validation';
+import { readJsonBody, RequestBodyTooLargeError } from '@/lib/server/request-json';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,16 +35,8 @@ export async function POST(request: Request) {
   const staff = await getStaffContext();
   if (!staff) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
-  const contentLength = Number(request.headers.get('content-length') ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
-    return NextResponse.json({ error: 'Registration payload is too large.' }, { status: 413 });
-  }
-
   try {
-    const body = (await request.json()) as { draft?: unknown };
-    if (new TextEncoder().encode(JSON.stringify(body)).byteLength > MAX_REQUEST_BYTES) {
-      return NextResponse.json({ error: 'Registration payload is too large.' }, { status: 413 });
-    }
+    const body = await readJsonBody(request, MAX_REQUEST_BYTES) as { draft?: unknown };
     if (!isRegistrationDraft(body.draft)) {
       return NextResponse.json({ error: 'Registration data is invalid.' }, { status: 400 });
     }
@@ -74,7 +67,7 @@ export async function POST(request: Request) {
         duplicateWarnings.idempotent_retry === true;
       if (!isIdempotentRetry) {
         await client.query(
-          `select public.set_registration_address_hierarchy($1, $2, $3, $4)`,
+          `select public.set_registration_address_hierarchy($1::uuid, $2::text, $3::text, $4::text)`,
           [row.member_id, draft.address.region ?? '', draft.address.zone ?? '', draft.address.locationId ?? ''],
         );
       }
@@ -87,6 +80,7 @@ export async function POST(request: Request) {
       duplicateWarnings: result.duplicate_warnings,
     });
   } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) return NextResponse.json({ error: 'Registration payload is too large.' }, { status: 413 });
     const message = error instanceof Error ? error.message : 'Registration could not be created.';
     return NextResponse.json({ error: message }, { status: 400 });
   }

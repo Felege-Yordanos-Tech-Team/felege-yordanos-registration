@@ -1,5 +1,29 @@
 # Project Status
 
+## Current task: Neon-only member data flow
+
+Removed the browser-backed member repository and registration draft persistence. Registration writes through the existing authenticated Neon route, then reloads the canonical member record from Neon for its receipt. The admin console now reads, filters, updates, verifies, reviews options, exports, and soft-deletes through authenticated server APIs backed by the same Neon database. Added additive RLS-scoped database functions and removed the fake-data seed command.
+
+### Changed files
+
+- `lib/repository.ts`, `lib/types.ts`, `components/RegistrationWizard.tsx`, `components/AdminConsole.tsx`, and `components/MemberEditForm.tsx` remove client persistence and route all member operations through APIs.
+- `app/api/admin/members/**`, `app/api/admin/reference-options/route.ts`, `lib/server/member-directory.ts`, and `lib/server/request-json.ts` add bounded, non-cacheable, authenticated Neon operations.
+- `db/migrations/013_member_directory.sql` adds general staff edit, super-admin review/verification, soft-delete database policies, and optional contact phone storage. `014_runtime_member_privileges.sql` removes direct table grants from the production login and fixes reviewed-option rejection behavior. `db/neon-schema.sql` is synchronized.
+- `scripts/db/seed.mjs`, `db/seed.sql`, and the `db:seed` command were removed; bootstrap no longer claims a fake seeded administrator.
+- `SECURITY.md` and `docs/neon-migration.md` document Neon-only member persistence and in-memory-only registration drafts.
+
+### Verification
+
+- Production Neon migrations `013` and `014` are applied. The post-migration catalog check passed: `app_runtime` and `app_runtime_login` have no direct `UPDATE` or `DELETE` on `public.members`; the member edit and custom-option resolution functions remain executable; the obsolete UUID overload is absent.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm lint`: passed with three existing warnings (two `<img>` notices and one combobox ARIA warning).
+- `pnpm build`: passed; all admin member API routes are present in the production route manifest.
+- `git diff --check`: passed (Git reported only line-ending normalization warnings).
+- Persistence scan across app, components, lib, scripts, db, docs, README, and SECURITY found no `localStorage`, `sessionStorage`, IndexedDB, mock repository, or seed-data implementation.
+- `node --test --test-concurrency=1 --test-isolation=none --import=./scripts/db/load-temp-test-env.mjs tests/db.integration.test.mjs`: 11 passed, 0 failed, 0 skipped against a disposable empty Neon PostgreSQL 18 project. Coverage includes authorization, runtime direct-write denial, registration, edit conflicts, custom-option rejection preserving all seven member values, auth-session revocation, and append-only audit logs.
+- The isolated test project and generated credentials were deleted after the run; the Neon project list confirmed only the production project and an unrelated existing project remain.
+- Authenticated post-deployment API checks remain pending until this patch is committed and deployed.
+
 ## Current task: fresh production foundation and admin bootstrap
 
 Created a fresh Neon PostgreSQL 18 project in `aws-us-east-2`, applied migrations `001` through `012`, configured a restricted runtime login, provisioned private `member-photos` and `member-forms` buckets, and bootstrapped the initial super-admin through the existing CLI using environment-provided credentials. Created and linked the Vercel `bolefyportal` project to `Hossiy21/felege-yordanos-registration` with `main` as the production branch and Node.js 22.x. Production environment variables are stored in Vercel; secret values are not tracked.
@@ -32,9 +56,9 @@ Created a fresh Neon PostgreSQL 18 project in `aws-us-east-2`, applied migration
 - Recent Vercel production runtime error query (10 minutes): zero records.
 - GitHub repository `Hossiy21/felege-yordanos-registration` is connected to Vercel with production branch `main`; the reviewed code was pushed.
 
-### Open issue
+### Follow-up
 
-The admin dashboard's member directory still uses the browser localStorage repository. Auth, staff role checks, registration writes, and storage routes are database-backed, but the admin member list/edit workflow is not backed by Neon. Do not represent production member-directory database reads/writes as verified until that repository is migrated.
+Post-deployment verification for the member directory and mutations is pending in the current task above.
 
 ## Current task: center printed profile header
 
@@ -141,7 +165,7 @@ Connected the staff registration wizard to the existing PostgreSQL registration 
 
 ### Known limitations
 
-- The admin dashboard still uses its existing localStorage repository; this task makes registration and file storage production-backed but does not migrate the full admin read/list/edit repository.
+- Historical limitation superseded by the current Neon-only member data flow task above: the admin directory now reads and mutates member records through authenticated Neon APIs.
 - A browser refresh loses the in-memory selected binary; the wizard asks the user to select it again before submitting.
 - Abandoned staging objects still need an operational cleanup job.
 - The database member is created before Object Storage finalization; if a file upload is interrupted, retrying the same submission is idempotent and completes the missing file.
@@ -177,7 +201,7 @@ Updated the registration wizard for small screens so the stepper shows only the 
 
 ### Known limitation
 
-The public registration wizard currently uses the browser `localStorage` repository. It stores safe file metadata and small previews in the draft; it does not yet send the selected binary to the Neon Object Storage API. Real server-side file upload needs a separate API-backed registration task.
+Historical limitation superseded by the current Neon-only member data flow task above: the wizard keeps draft fields and selected file references in memory only, and submitted member data is reloaded from Neon.
 
 ## Current task
 
@@ -210,7 +234,7 @@ Added an in-modal member edit flow for staff users who can access `/admin`. The 
 - `components/AdminConsole.tsx` integrates Edit/Cancel state, selected-member/list refresh, success feedback, spacing, and non-super-admin read-only Admin-Only Fields.
 - `lib/types.ts` adds the editable member input types and repository method contract.
 - `lib/validation.ts` adds shared editable-member validation.
-- `lib/repository.ts` adds normalized, merge-safe `updateMember` handling for the MockMemberRepository/localStorage path.
+- `lib/repository.ts` adds normalized, merge-safe `updateMember` handling for the then-existing local mock path; that path was removed by the current Neon-only member data flow task above.
 
 ### Verification
 
@@ -228,9 +252,9 @@ Added an in-modal member edit flow for staff users who can access `/admin`. The 
 
 ### Known limitation
 
-Member records currently use the browser `localStorage` repository. The edit flow is therefore suitable for the current local/mock member data path, but it is not a server-enforced authorization boundary. Before production member data is served from Postgres, add an authenticated member API/database function that allows active staff to edit general fields and keeps Admin-Only Fields restricted to super admins.
+Historical limitation superseded by the current Neon-only member data flow task above: member editing now uses authenticated APIs and database functions with super-admin-only Admin-Only Fields.
 
-The patch passed final review for the current local/mock scope and is ready for commit. Production member editing still requires a server/API-backed member repository with database authorization.
+The patch passed final review for its original local/mock scope. Its production data path was completed in the current Neon-only member data flow task above.
 
 ## Neon migration compatibility fix
 

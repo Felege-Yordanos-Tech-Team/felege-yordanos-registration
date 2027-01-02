@@ -12,7 +12,7 @@ Official bilingual (Amharic / English) member registration and administrative di
   - Bilingual form covering Account, Personal, Address, Academic Education, Spiritual Education, Professional, Gubae Participation, and Review steps.
   - Interactive **Kenat** Ethiopian Calendar date picker (`kenat`) with leap-year ጳጉሜ support and Gregorian conversion.
   - Strict Ethiopian phone validation (`09XXXXXXXX`, `07XXXXXXXX`, `+2519XXXXXXXX`, `+2517XXXXXXXX`).
-  - Searchable comboboxes with custom-entry support and automatic local draft persistence.
+  - Searchable comboboxes with custom-entry support. Registration drafts stay in memory and are cleared on refresh.
 - **Executive Staff Dashboard (`/admin`)**
   - Collapsible sidebar navigation, live KPI analytics cards, status/Gubae distribution breakdown, and member directory table with profile drawer and CSV export.
 

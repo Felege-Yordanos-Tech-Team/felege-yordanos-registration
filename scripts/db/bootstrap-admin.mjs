@@ -41,17 +41,9 @@ try {
       limit 1`,
   );
   if (credentialedSuperAdmin.rowCount) throw new Error('A credentialed super_admin already exists; refusing to overwrite it.');
-  const seededSuperAdmin = await client.query(
-    `select ur.user_id
-       from public.user_roles ur
-       left join public.auth_credentials c on c.user_id = ur.user_id
-      where ur.role = 'super_admin' and ur.active and c.user_id is null
-      order by ur.user_id
-      limit 1`,
-  );
   const existing = await client.query('select user_id from public.auth_credentials where email = $1 for update', [email]);
   if (existing.rowCount) throw new Error('An account with that email already exists; refusing to overwrite it.');
-  const userId = seededSuperAdmin.rows[0]?.user_id ?? randomUUID();
+  const userId = randomUUID();
   await client.query(
     `insert into public.staff_profiles (user_id, display_name, active) values ($1, $2, true)
      on conflict (user_id) do update set display_name = excluded.display_name, active = true`,

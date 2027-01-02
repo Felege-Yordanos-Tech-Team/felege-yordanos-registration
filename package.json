@@ -9,7 +9,6 @@
     "lint": "eslint .",
     "clean": "next clean",
     "db:migrate": "node scripts/db/migrate.mjs",
-    "db:seed": "node scripts/db/seed.mjs",
     "auth:bootstrap": "node scripts/db/bootstrap-admin.mjs",
     "auth:reset": "node scripts/db/reset-admin.mjs",
     "test:db": "node --test tests/db.integration.test.mjs",

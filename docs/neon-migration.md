@@ -30,7 +30,7 @@ $env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>?sslmode=verif
 pnpm auth:bootstrap
 ~~~
 
-The command is one-time, advisory-lock protected, and claims an uncredentialed seeded super-admin when present. Remove ADMIN_INITIAL_PASSWORD after setup. To reset an existing super-admin, set the same variables and run pnpm auth:reset; this revokes active sessions.
+The command is one-time, advisory-lock protected, and creates a new super-admin identity. Remove ADMIN_INITIAL_PASSWORD after setup. To reset an existing super-admin, set the same variables and run pnpm auth:reset; this revokes active sessions.
 
 ## Local commands
 
@@ -38,13 +38,14 @@ The command is one-time, advisory-lock protected, and claims an uncredentialed s
 docker compose up -d postgres
 $env:MIGRATION_DATABASE_URL = "postgresql://neon_owner:local_owner_password@localhost:55432/gubae"
 pnpm db:migrate
-pnpm db:seed
 $env:DATABASE_URL = "postgresql://app_runtime:local_app_password@localhost:55432/gubae"
 pnpm auth:bootstrap
 pnpm run dev
 ~~~
 
-db:migrate uses an advisory lock and records applied migration versions. It never drops tables. db:seed inserts fake staff IDs and lookup data; auth:bootstrap claims the uncredentialed fake super-admin for local use.
+db:migrate uses an advisory lock and records applied migration versions. It never drops tables. Bootstrap creates a real staff identity; there is no fake-data seed command.
+
+Member records, admin changes, soft deletion, and reviewed custom options are stored in Neon and accessed through authenticated backend APIs. Browser storage is not used for member data or registration drafts. Draft progress and selected files are lost on refresh before submission.
 
 For production Neon, keep DATABASE_URL pointed at the restricted app_runtime role used by the running app. Run migrations separately:
 

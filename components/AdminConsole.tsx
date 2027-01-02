@@ -15,7 +15,6 @@ import {
   Eye,
   GitMerge,
   LayoutDashboard,
-  Lock,
   LogOut,
   Menu,
   PanelLeft,
@@ -26,12 +25,13 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { buildMembersCsv, downloadCsvFile } from '@/lib/csv';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatEthiopianDate } from '@/lib/ethiopian-calendar';
 import { formatBytes, isSafeImageDataUrl } from '@/lib/media';
 import {
@@ -103,9 +103,6 @@ interface StaffFieldErrors {
 }
 
 export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
-  const [unlocked] = useState(true);
-  const [demoEmail, setDemoEmail] = useState('');
-  const [loginError, setLoginError] = useState('');
 
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -138,6 +135,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [adminMembershipType, setAdminMembershipType] = useState('');
   const [adminStatus, setAdminStatus] = useState<'Active' | 'Inactive'>('Inactive');
   const [savingAdmin, setSavingAdmin] = useState(false);
+  const [deletingMember, setDeletingMember] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [mergeTargetMap, setMergeTargetMap] = useState<Record<string, string>>({});
@@ -157,6 +155,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [staffFieldErrors, setStaffFieldErrors] = useState<StaffFieldErrors>({});
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [staffFeedback, setStaffFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<{ fileId: string; url: string } | null>(null);
   const actionLockRef = useRef(false);
 
   const cohortYears = useMemo(() => {
@@ -211,12 +210,11 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   }, [currentFilter]);
 
   useEffect(() => {
-    if (!unlocked) return;
     const timer = window.setTimeout(() => {
       void refreshData();
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [unlocked, refreshData]);
+  }, [refreshData]);
 
   useEffect(() => {
     if (!selectedMember) return;
@@ -238,6 +236,23 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [selectedMember, isEditingMember, memberEditDirty]);
+
+  useEffect(() => {
+    const fileId = selectedMember?.personal.photo?.fileId;
+    if (!fileId) return;
+    let current = true;
+    void fetch('/api/storage/download-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileId }),
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const result = await response.json() as { url?: string };
+      if (current && typeof result.url === 'string' && result.url.startsWith('https://')) setSelectedPhoto({ fileId, url: result.url });
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [selectedMember?.personal.photo?.fileId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -288,6 +303,22 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setAdminStatus(latest.status);
   };
 
+  const handleDeleteMember = async () => {
+    if (!isSuperAdmin || !selectedMember || deletingMember || isEditingMember) return;
+    if (!window.confirm(`Soft delete ${selectedMember.account.name} ${selectedMember.account.fatherName} (${selectedMember.referenceCode})?`)) return;
+    setDeletingMember(true);
+    try {
+      await memberRepository.deleteMember(selectedMember.id);
+      setSelectedMember(null);
+      setToast('Member record deleted.');
+      void refreshData();
+    } catch (error) {
+      setProfileFeedback({ type: 'err', text: error instanceof Error ? error.message : 'Could not delete the member record.' });
+    } finally {
+      setDeletingMember(false);
+    }
+  };
+
   const handleSaveAdminFields = async () => {
     if (!isSuperAdmin || !selectedMember || actionLockRef.current) return;
     actionLockRef.current = true;
@@ -296,7 +327,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     try {
       const updated = await memberRepository.updateAdminFields({
         id: selectedMember.id,
-        expectedUpdatedAt: selectedMember.updatedAt,
+        expectedVersion: selectedMember.version,
         documentNumber: adminDocNumber,
         membershipType: adminMembershipType,
         status: adminStatus,
@@ -368,15 +399,13 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     try {
-      const allFiltered = await memberRepository.listAllForExport({
+      const csv = await memberRepository.exportCsv({
         ...currentFilter,
         page: 1,
-        pageSize: 10000,
       });
-      const csv = buildMembersCsv(allFiltered);
       const dateStamp = new Date().toISOString().slice(0, 10);
       downloadCsvFile(csv, `felege-yordanos-members-${dateStamp}.csv`);
-      showToast(`${allFiltered.length} አባላት ወደ CSV ተልከዋል (UTF-8 BOM & Text Phones)`);
+      showToast(`${Math.max(0, csv.split('\r\n').length - 1)} members exported as CSV.`);
     } finally {
       window.setTimeout(() => {
         actionLockRef.current = false;
@@ -472,15 +501,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
   };
 
-  const handleDemoUnlock = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    if (demoEmail.length > FIELD_LIMITS.email) {
-      setLoginError('እባክዎ ኢሜይል ከ160 ፊደላት አያስበልጡ / Email too long.');
-      return;
-    }
-  };
-
   const handleSignOut = () => {
     setSelectedMember(null);
     void authClient.signOut().finally(() => {
@@ -488,71 +508,10 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     });
   };
 
-  /* ---------------- DEMO Login Gate Screen ---------------- */
-  if (!unlocked) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-4 py-10">
-        <div className="w-full max-w-md rounded-lg border border-parchment-rule bg-white p-5 shadow-sm sm:p-8">
-          <div className="flex flex-col items-center text-center">
-            <LogoPlaceholder size="sm" tone="on-light" />
-            <p className="mt-4 text-xs font-bold tracking-wider text-gold-dark">
-              DEMO ONLY — UI PREVIEW
-            </p>
-            <h1 className="mt-1 text-lg font-bold text-maroon">
-              የማሳያ አስተዳዳሪ መግቢያ / Demo Admin Login
-            </h1>
-            <p className="mt-1 text-xs text-ink-muted">
-              {SCHOOL_INFO.shortNameAm}
-            </p>
-          </div>
-
-          <div className="mt-5 rounded-md border border-gold bg-gold-soft/40 p-3.5 text-xs leading-relaxed text-ink">
-            <p className="flex items-start gap-2 font-semibold">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-gold-dark" aria-hidden="true" />
-              <span>ማስታወቂያ / Demo Mode Only</span>
-            </p>
-            <p className="mt-1 text-ink-muted">
-              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት የአካባቢ PostgreSQL ማረጋገጫ መዋቀር አለበት። MFA ለጊዜው አልተነቃም፤ ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
-            </p>
-          </div>
-
-          <form onSubmit={handleDemoUnlock} className="mt-5 space-y-4">
-            <FormField
-              id="admin-demo-email"
-              labelAm="የማሳያ ኢሜይል (አማራጭ)"
-              labelEn="Demo Email (optional)"
-              error={loginError}
-            >
-              <input
-                id="admin-demo-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                maxLength={FIELD_LIMITS.email}
-                value={demoEmail}
-                onChange={(e) => setDemoEmail(e.target.value)}
-                placeholder="demo@example.test"
-                className={inputBaseClass}
-              />
-            </FormField>
-
-            <button
-              type="submit"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-maroon px-4 py-2 text-sm font-semibold text-white hover:bg-maroon-light"
-            >
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>የማሳያ ዳሽቦርድ ክፈት / Open Demo Preview</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safeSelectedPhoto = isSafeImageDataUrl(selectedMember?.personal.photo?.previewDataUrl)
     ? selectedMember!.personal.photo!.previewDataUrl
-    : undefined;
+    : selectedPhoto?.fileId === selectedMember?.personal.photo?.fileId ? selectedPhoto?.url : undefined;
   const activePct = stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
   const inactivePct = stats.total > 0 ? Math.round((stats.inactive / stats.total) * 100) : 0;
   const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
@@ -1512,7 +1471,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted tabular-nums">
                       {selectedMember.referenceCode}
-                      {selectedMember.isSampleData && ' · Sample Placeholder'}
                     </p>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${selectedMember.status === 'Active' ? 'bg-forest-tint text-forest' : 'bg-gold-soft text-gold-dark'}`}>
                       {selectedMember.status}
@@ -1525,6 +1483,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteMember()}
+                    disabled={deletingMember || isEditingMember}
+                    className="flex h-11 w-11 items-center justify-center rounded-md border border-danger/40 bg-white text-danger hover:bg-danger-tint disabled:opacity-50"
+                    aria-label={deletingMember ? 'Deleting member' : 'Delete member'}
+                    title={deletingMember ? 'Deleting member' : 'Delete member'}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

@@ -143,7 +143,7 @@ export function MemberEditForm({
 
     const input: UpdateMemberInput = {
       id: member.id,
-      expectedUpdatedAt: member.updatedAt,
+      expectedVersion: member.version,
       account: { ...form.account },
       personal: { ...form.personal },
       address: { ...form.address },

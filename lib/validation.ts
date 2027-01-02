@@ -535,7 +535,7 @@ export function validateEditableMember(input: UpdateMemberInput): FieldErrors {
       formerContacts: [],
     },
     consentAccepted: true,
-    updatedAt: input.expectedUpdatedAt,
+    updatedAt: new Date().toISOString(),
   };
 
   const errors = {
