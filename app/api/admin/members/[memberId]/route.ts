@@ -78,13 +78,13 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ m
     await withUserTransaction(staff.userId, async (client) => {
       await client.query('select public.super_admin_soft_delete_member($1::uuid, $2)', [memberId, 'Deleted through admin console']);
     });
-    return response({ deleted: true });
+    return response({ trashed: true });
   } catch (error) {
     const code = (error as { code?: string })?.code;
     if (code === '42501') return response({ error: 'Super-admin access required.' }, 403);
     if (code === 'P0001' && error instanceof Error && error.message.includes('Member not found')) {
       return response({ error: 'Member not found.' }, 404);
     }
-    return response({ error: 'Could not delete the member record.' }, 500);
+    return response({ error: 'Could not move the member record to Trash.' }, 500);
   }
 }

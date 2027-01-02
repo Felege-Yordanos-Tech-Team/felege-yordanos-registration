@@ -1,12 +1,11 @@
 import type { PoolClient } from 'pg';
-import type { MemberFilter, MemberRecord, MemberPageResult, AdminStats } from '@/lib/types';
+import type { MemberFilter, MemberRecord, MemberPageResult, AdminStats, TrashMemberRecord } from '@/lib/types';
 
 const MEMBER_JSON = `
   select jsonb_build_object(
     'id', m.id::text,
     'version', m.version,
     'referenceCode', m.reference_code,
-    'documentNumber', coalesce(m.document_number, ''),
     'membershipType', coalesce(m.membership_type, ''),
     'status', m.status,
     'account', jsonb_build_object('name', m.first_name, 'fatherName', m.father_name, 'email', coalesce(m.email, ''), 'phone', m.phone_display),
@@ -54,7 +53,7 @@ function filterSql(filter: MemberFilter | undefined, start: number): { clauses: 
   if (search) {
     values.push(`%${search}%`);
     const param = `$${start + values.length - 1}`;
-    clauses.push(`(m.reference_code ilike ${param} or coalesce(m.document_number, '') ilike ${param} or (m.first_name || ' ' || m.father_name || ' ' || m.grandfather_name) ilike ${param} or m.phone_display ilike ${param} or coalesce(m.email, '') ilike ${param})`);
+    clauses.push(`(m.reference_code ilike ${param} or (m.first_name || ' ' || m.father_name || ' ' || m.grandfather_name) ilike ${param} or m.phone_display ilike ${param} or coalesce(m.email, '') ilike ${param})`);
   }
   if (filter?.status && filter.status !== 'All' && (filter.status === 'Active' || filter.status === 'Inactive')) add('m.status = ?', filter.status);
   if (filter?.membershipType) add('m.membership_type = ?', filter.membershipType.slice(0, 120));
@@ -76,6 +75,36 @@ export async function listMemberRecords(client: PoolClient, filter?: MemberFilte
     [...values, pageSize, all ? 0 : (page - 1) * pageSize],
   );
   return { items: rows.rows.map((row) => row.member_json), total: Number(count.rows[0]?.total ?? 0), page, pageSize };
+}
+
+export async function listTrashMemberRecords(
+  client: PoolClient,
+  filter?: Pick<MemberFilter, 'search' | 'page' | 'pageSize'>,
+): Promise<{ items: TrashMemberRecord[]; total: number; page: number; pageSize: number }> {
+  const page = Math.max(1, Math.min(100_000, Math.trunc(filter?.page ?? 1)));
+  const pageSize = Math.max(1, Math.min(100, Math.trunc(filter?.pageSize ?? 20)));
+  const values: unknown[] = [];
+  const clauses = ['m.deleted_at is not null'];
+  const search = filter?.search?.trim().slice(0, 160);
+  if (search) {
+    values.push(`%${search}%`);
+    const param = `$${values.length}`;
+    clauses.push(`(m.reference_code ilike ${param} or (m.first_name || ' ' || m.father_name || ' ' || m.grandfather_name) ilike ${param} or m.phone_display ilike ${param} or coalesce(m.email, '') ilike ${param})`);
+  }
+  const where = clauses.join(' and ');
+  const count = await client.query<{ total: string }>(`select count(*)::text as total from public.members m where ${where}`, values);
+  const rows = await client.query<TrashMemberRecord>(
+    `select m.id::text as id, m.reference_code as "referenceCode",
+            concat_ws(' ', m.first_name, m.father_name, m.grandfather_name) as "fullName",
+            m.phone_display as phone, m.status, coalesce(m.membership_type, '') as "membershipType",
+            m.submitted_at as "submittedAt", m.deleted_at as "deletedAt",
+            coalesce(m.deletion_reason, '') as "deletionReason"
+       from public.members m where ${where}
+      order by m.deleted_at desc, m.id desc
+      limit $${values.length + 1} offset $${values.length + 2}`,
+    [...values, pageSize, (page - 1) * pageSize],
+  );
+  return { items: rows.rows, total: Number(count.rows[0]?.total ?? 0), page, pageSize };
 }
 
 export async function getMemberStats(client: PoolClient): Promise<AdminStats> {

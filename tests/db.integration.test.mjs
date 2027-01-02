@@ -278,7 +278,7 @@ test('concurrent super_admin edits produce one optimistic-lock conflict', async 
     try {
       await client.query('begin');
       await client.query(`select set_config('app.user_id', $1, true)`, [superAdminId]);
-      await client.query(`select * from public.super_admin_set_verification($1, $2, $3, $4, $5)`, [member, '', 'regular', status, expectedVersion]);
+      await client.query(`select * from public.super_admin_set_status($1, $2, $3)`, [member, status, expectedVersion]);
       await client.query('commit');
       return 'success';
     } catch (error) {
@@ -291,6 +291,54 @@ test('concurrent super_admin edits produce one optimistic-lock conflict', async 
   const results = await Promise.all([attempt('Active'), attempt('Inactive')]);
   assert.equal(results.filter((result) => result === 'success').length, 1);
   assert.equal(results.filter((result) => result === '40001').length, 1);
+});
+
+test('super admin member lifecycle moves records through trash safely', async (t) => {
+  skipIfUnavailable(t);
+  const submissionId = randomUUID();
+  const member = await asUser(dataEntryId, async (client) => {
+    const dates = await client.query(`select to_char(public.ethiopian_to_gregorian(2000, 1, 1), 'YYYY-MM-DD') as birth, to_char(public.ethiopian_to_gregorian(2019, 1, 1), 'YYYY-MM-DD') as registration`);
+    const payload = { submission_id: submissionId, first_name: 'Trash', father_name: 'Lifecycle', grandfather_name: 'Test', mother_full_name: 'Test Mother', phone: '+251911000004', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes' };
+    const created = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(payload)]);
+    return created.rows[0].member_id;
+  });
+
+  await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_soft_delete_member($1, $2)`, [member, 'lifecycle test'],
+  ));
+  const trash = await asUser(superAdminId, (client) => client.query(
+    `select id, deleted_at from public.members where id = $1 and deleted_at is not null`, [member],
+  ));
+  assert.equal(trash.rowCount, 1);
+  await assert.rejects(asUser(dataEntryId, (client) => client.query(
+    `select public.super_admin_restore_member($1)`, [member],
+  )));
+
+  await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_restore_member($1)`, [member],
+  ));
+  const restored = await asUser(dataEntryId, (client) => client.query(
+    `select count(*)::text as count from public.members where id = $1 and deleted_at is null`, [member],
+  ));
+  assert.equal(restored.rows[0].count, '1');
+
+  await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_soft_delete_member($1, $2)`, [member, 'permanent lifecycle test'],
+  ));
+  const purge = await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_begin_member_purge($1) as purge`, [member],
+  ));
+  await asUser(superAdminId, (client) => client.query(
+    `select public.super_admin_permanently_delete_member($1, $2)`, [member, purge.rows[0].purge.request_id],
+  ));
+  const removed = await asUser(superAdminId, (client) => client.query(
+    `select count(*)::text as count from public.members where id = $1`, [member],
+  ));
+  assert.equal(removed.rows[0].count, '0');
+  const audit = await asUser(superAdminId, (client) => client.query(
+    `select count(*)::text as count from public.audit_logs where target_id = $1 and action = 'member_permanently_deleted'`, [member],
+  ));
+  assert.equal(audit.rows[0].count, '1');
 });
 
 test('audit rows are append-only', async (t) => {

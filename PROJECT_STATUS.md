@@ -1,5 +1,34 @@
 # Project Status
 
+## Current task: member trash lifecycle and document-number removal
+
+The admin directory now keeps the existing Neon-backed member save flow, removes document-number UI and browser-facing export/projection data, and adds a super-admin-only Trash category. The row-end delete icon moves a member to Trash through the existing soft-delete function. Trash records can be restored or permanently deleted. Permanent deletion uses a durable Neon purge manifest, removes associated private Object Storage objects server-side, and only then deletes the Neon member row; failed cleanup leaves the record in Trash and blocks restore until retried. Status-only admin saves now use a dedicated Neon function and cannot alter document numbers or membership type.
+
+### Changed files
+
+- `components/AdminConsole.tsx` adds Trash navigation, search, pagination, restore/permanent-delete actions, and row-end move-to-trash icons; removes document-number UI.
+- `lib/types.ts`, `lib/repository.ts`, and `lib/server/member-directory.ts` add the Neon-backed trash summary contract and lifecycle methods.
+- `app/api/admin/members/trash/route.ts`, `app/api/admin/members/[memberId]/restore/route.ts`, and `app/api/admin/members/[memberId]/permanent/route.ts` add authenticated, same-origin, super-admin-only operations.
+- `app/api/admin/members/[memberId]/admin-fields/route.ts` now saves only status through Neon.
+- `db/migrations/016_member_trash_and_status.sql` adds lifecycle functions and trash indexing; `db/migrations/017_trash_rls_policies.sql` adds the production delete/file-metadata policies; `db/migrations/018_permanent_delete_audit_hardening.sql` keeps storage paths out of audit metadata; `db/migrations/019_purge_state_and_contract_cleanup.sql` adds durable purge state and removes the legacy privileged verification function; `db/neon-schema.sql` is synchronized.
+- `tests/db.integration.test.mjs` adds a rollback-safe lifecycle test.
+
+### Verification
+
+- Production Neon migrations `016_member_trash_and_status.sql`, `017_trash_rls_policies.sql`, `018_permanent_delete_audit_hardening.sql`, and `019_purge_state_and_contract_cleanup.sql`: applied successfully.
+- Production restricted-runtime schema check: all lifecycle functions exist; direct `UPDATE` and `DELETE` privileges on `public.members` remain false.
+- Production transaction-rolled-back lifecycle smoke test: trash, restore, storage-object lookup, and permanent-delete function path passed with zero test objects and no persisted test data.
+- Production restricted-runtime contract check: new purge functions exist, the legacy document-number/membership verification function is absent, and direct `UPDATE`/`DELETE` privileges remain false.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm lint`: passed with three existing warnings and no errors.
+- `pnpm build`: passed; new Trash, restore, and permanent-delete routes are in the route manifest.
+- `git diff --check`: passed with line-ending normalization warnings only.
+- `pnpm test:db`: blocked in this environment by Node test-worker `spawn EPERM`; escalation was not approved because the suite writes fixtures and no disposable database target was configured.
+
+### Follow-up
+
+- Run the full database integration suite against a disposable Neon database before the next broad release. Do not run its fixture-writing mode against production.
+
 ## Current task: registration membership type and dashboard pie chart
 
 Membership type is now required during registration and is written to Neon at creation time. The admin profile form no longer offers membership type editing; it displays the value captured during registration. The dashboard now shows a Neon-backed pie chart and legend grouped by membership type. Existing records without a value appear as `Unassigned` until they are migrated or re-registered.

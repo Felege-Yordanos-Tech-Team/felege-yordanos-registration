@@ -149,7 +149,6 @@ export interface RegistrationDraft {
 }
 
 export interface AdminOnlyFields {
-  documentNumber: string;
   membershipType: string;
   status: 'Active' | 'Inactive';
 }
@@ -190,6 +189,18 @@ export interface MemberPageResult {
   pageSize: number;
 }
 
+export interface TrashMemberRecord {
+  id: string;
+  referenceCode: string;
+  fullName: string;
+  phone: string;
+  status: 'Active' | 'Inactive';
+  membershipType: string;
+  submittedAt: string;
+  deletedAt: string;
+  deletionReason: string;
+}
+
 export interface AdminStats {
   total: number;
   active: number;
@@ -203,7 +214,6 @@ export interface AdminStats {
 export interface UpdateAdminFieldsInput {
   id: string;
   expectedVersion: number;
-  documentNumber: string;
   status: 'Active' | 'Inactive';
 }
 
@@ -272,4 +282,7 @@ export interface MemberRepository {
   resolveCustomOption(input: ResolveCustomOptionInput): Promise<MemberRecord>;
   exportCsv(filter?: MemberFilter): Promise<string>;
   deleteMember(id: string): Promise<void>;
+  listTrashMembers(filter?: Pick<MemberFilter, 'search' | 'page' | 'pageSize'>): Promise<{ items: TrashMemberRecord[]; total: number; page: number; pageSize: number }>;
+  restoreMember(id: string): Promise<void>;
+  permanentlyDeleteMember(id: string): Promise<void>;
 }

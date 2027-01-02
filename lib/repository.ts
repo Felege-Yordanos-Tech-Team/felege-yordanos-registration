@@ -8,6 +8,7 @@ import type {
   MemberRepository,
   RegistrationDraft,
   ResolveCustomOptionInput,
+  TrashMemberRecord,
   UpdateAdminFieldsInput,
   UpdateMemberInput,
 } from './types';
@@ -140,7 +141,23 @@ class NeonMemberRepository implements MemberRepository {
   }
 
   async deleteMember(id: string): Promise<void> {
-    await requestJson<{ deleted: boolean }>(`/api/admin/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await requestJson<{ trashed: boolean }>(`/api/admin/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async listTrashMembers(filter?: Pick<MemberFilter, 'search' | 'page' | 'pageSize'>): Promise<{ items: TrashMemberRecord[]; total: number; page: number; pageSize: number }> {
+    const params = new URLSearchParams();
+    if (filter?.search) params.set('search', filter.search);
+    if (filter?.page) params.set('page', String(filter.page));
+    if (filter?.pageSize) params.set('pageSize', String(filter.pageSize));
+    return requestJson<{ items: TrashMemberRecord[]; total: number; page: number; pageSize: number }>(`/api/admin/members/trash?${params}`);
+  }
+
+  async restoreMember(id: string): Promise<void> {
+    await requestJson<{ restored: boolean }>(`/api/admin/members/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+  }
+
+  async permanentlyDeleteMember(id: string): Promise<void> {
+    await requestJson<{ deleted: boolean }>(`/api/admin/members/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' });
   }
 }
 

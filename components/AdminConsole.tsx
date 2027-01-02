@@ -49,6 +49,7 @@ import type {
   CustomOptionRecord,
   MemberFilter,
   MemberRecord,
+  TrashMemberRecord,
 } from '@/lib/types';
 import { FormField, inputBaseClass } from './FormField';
 import { LogoPlaceholder } from './LogoPlaceholder';
@@ -84,7 +85,7 @@ function ProfileField({ label, value }: { label: string; value: React.ReactNode 
   );
 }
 
-type AdminView = 'dashboard' | 'staff';
+type AdminView = 'dashboard' | 'staff' | 'trash';
 type StaffRole = 'data_entry' | 'super_admin';
 
 interface StaffFormState {
@@ -106,6 +107,8 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [total, setTotal] = useState(0);
+  const [trashMembers, setTrashMembers] = useState<TrashMemberRecord[]>([]);
+  const [trashTotal, setTrashTotal] = useState(0);
   const [stats, setStats] = useState<AdminStats>({
     total: 0,
     active: 0,
@@ -127,15 +130,19 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [onlyUnverified, setOnlyUnverified] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [trashPage, setTrashPage] = useState(1);
+  const [trashPageSize, setTrashPageSize] = useState(5);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashLoadError, setTrashLoadError] = useState('');
 
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(null);
   const [isEditingMember, setIsEditingMember] = useState(false);
   const [memberEditDirty, setMemberEditDirty] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [adminDocNumber, setAdminDocNumber] = useState('');
   const [adminStatus, setAdminStatus] = useState<'Active' | 'Inactive'>('Inactive');
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [deletingMember, setDeletingMember] = useState(false);
+  const [trashAction, setTrashAction] = useState<{ id: string; type: 'restore' | 'permanent-delete' } | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [mergeTargetMap, setMergeTargetMap] = useState<Record<string, string>>({});
@@ -158,6 +165,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [selectedPhoto, setSelectedPhoto] = useState<{ fileId: string; url: string } | null>(null);
   const actionLockRef = useRef(false);
   const refreshGenerationRef = useRef(0);
+  const trashRefreshGenerationRef = useRef(0);
 
   const cohortYears = useMemo(() => {
     const arr: number[] = [];
@@ -192,6 +200,11 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     ]
   );
 
+  const trashFilter: MemberFilter = useMemo(
+    () => ({ ...currentFilter, page: trashPage, pageSize: trashPageSize }),
+    [currentFilter, trashPage, trashPageSize]
+  );
+
   const refreshData = useCallback(async (generation = ++refreshGenerationRef.current) => {
     if (generation !== refreshGenerationRef.current) return;
     setLoading(true);
@@ -212,6 +225,24 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
   }, [currentFilter]);
 
+  const refreshTrash = useCallback(async (generation = ++trashRefreshGenerationRef.current) => {
+    if (!isSuperAdmin || generation !== trashRefreshGenerationRef.current) return;
+    setTrashLoading(true);
+    setTrashLoadError('');
+    try {
+      const pageRes = await memberRepository.listTrashMembers(trashFilter);
+      if (generation !== trashRefreshGenerationRef.current) return;
+      setTrashMembers(pageRes.items);
+      setTrashTotal(pageRes.total);
+    } catch {
+      if (generation === trashRefreshGenerationRef.current) {
+        setTrashLoadError('Failed to load deleted member records.');
+      }
+    } finally {
+      if (generation === trashRefreshGenerationRef.current) setTrashLoading(false);
+    }
+  }, [isSuperAdmin, trashFilter]);
+
   useEffect(() => {
     const generation = ++refreshGenerationRef.current;
     const timer = window.setTimeout(() => {
@@ -222,6 +253,15 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       refreshGenerationRef.current += 1;
     };
   }, [refreshData]);
+
+  useEffect(() => {
+    if (activeView !== 'trash' || !isSuperAdmin) return;
+    const generation = ++trashRefreshGenerationRef.current;
+    void refreshTrash(generation);
+    return () => {
+      trashRefreshGenerationRef.current += 1;
+    };
+  }, [activeView, isSuperAdmin, refreshTrash]);
 
   useEffect(() => {
     if (!selectedMember) return;
@@ -270,7 +310,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setSelectedMember(member);
     setIsEditingMember(false);
     setProfileFeedback(null);
-    setAdminDocNumber(member.documentNumber);
     setAdminStatus(member.status);
     setAdminFeedback(null);
   };
@@ -304,23 +343,62 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const handleMemberReloaded = (latest: MemberRecord) => {
     setSelectedMember(latest);
     setMemberEditDirty(false);
-    setAdminDocNumber(latest.documentNumber);
     setAdminStatus(latest.status);
   };
 
-  const handleDeleteMember = async () => {
-    if (!isSuperAdmin || !selectedMember || deletingMember || isEditingMember) return;
-    if (!window.confirm(`Soft delete ${selectedMember.account.name} ${selectedMember.account.fatherName} (${selectedMember.referenceCode})?`)) return;
+  const handleDeleteMember = async (member?: MemberRecord) => {
+    const target = member ?? selectedMember;
+    if (!isSuperAdmin || !target || deletingMember || (target.id === selectedMember?.id && isEditingMember)) return;
+    if (!window.confirm(`Move ${target.account.name} ${target.account.fatherName} (${target.referenceCode}) to Trash?`)) return;
     setDeletingMember(true);
     try {
-      await memberRepository.deleteMember(selectedMember.id);
-      setSelectedMember(null);
-      setToast('Member record deleted.');
+      await memberRepository.deleteMember(target.id);
+      if (selectedMember?.id === target.id) setSelectedMember(null);
+      setToast('Member record moved to Trash.');
       void refreshData();
+      if (activeView === 'trash') void refreshTrash();
     } catch (error) {
-      setProfileFeedback({ type: 'err', text: error instanceof Error ? error.message : 'Could not delete the member record.' });
+      const message = error instanceof Error ? error.message : 'Could not delete the member record.';
+      if (selectedMember?.id === target.id) {
+        setProfileFeedback({ type: 'err', text: message });
+      } else {
+        setLoadError(message);
+      }
     } finally {
       setDeletingMember(false);
+    }
+  };
+
+  const handleRestoreMember = async (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    if (!window.confirm(`Restore ${member.fullName} to the member directory?`)) return;
+    setTrashAction({ id: member.id, type: 'restore' });
+    setTrashLoadError('');
+    try {
+      await memberRepository.restoreMember(member.id);
+      setToast('Member record restored.');
+      void refreshData();
+      void refreshTrash();
+    } catch (error) {
+      setTrashLoadError(error instanceof Error ? error.message : 'Could not restore the member record.');
+    } finally {
+      setTrashAction(null);
+    }
+  };
+
+  const handlePermanentlyDeleteMember = async (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    if (!window.confirm(`Permanently delete ${member.fullName} (${member.referenceCode})? This cannot be undone.`)) return;
+    setTrashAction({ id: member.id, type: 'permanent-delete' });
+    setTrashLoadError('');
+    try {
+      await memberRepository.permanentlyDeleteMember(member.id);
+      setToast('Member record permanently deleted.');
+      void refreshTrash();
+    } catch (error) {
+      setTrashLoadError(error instanceof Error ? error.message : 'Could not permanently delete the member record.');
+    } finally {
+      setTrashAction(null);
     }
   };
 
@@ -333,7 +411,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       const updated = await memberRepository.updateAdminFields({
         id: selectedMember.id,
         expectedVersion: selectedMember.version,
-        documentNumber: adminDocNumber,
         status: adminStatus,
       });
       setSelectedMember(updated);
@@ -431,8 +508,12 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   };
 
   const openAdminView = (view: AdminView) => {
+    if (view === 'trash') {
+      resetFilters();
+      setTrashPage(1);
+    }
     setActiveView(view);
-    if (view === 'staff') setSelectedMember(null);
+    if (view !== 'dashboard') setSelectedMember(null);
     setSidebarOpen(false);
   };
 
@@ -515,6 +596,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   };
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const trashTotalPages = Math.max(1, Math.ceil(trashTotal / trashPageSize));
   const safeSelectedPhoto = isSafeImageDataUrl(selectedMember?.personal.photo?.previewDataUrl)
     ? selectedMember!.personal.photo!.previewDataUrl
     : selectedPhoto?.fileId === selectedMember?.personal.photo?.fileId ? selectedPhoto?.url : undefined;
@@ -751,6 +833,23 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               <li>
                 <button
                   type="button"
+                  onClick={() => openAdminView('trash')}
+                  aria-current={activeView === 'trash' ? 'page' : undefined}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    activeView === 'trash'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <Trash2 className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>Trash / Deleted Members</span>
+                </button>
+              </li>
+            )}
+            {isSuperAdmin && (
+              <li>
+                <button
+                  type="button"
                   onClick={() => openAdminView('staff')}
                   aria-current={activeView === 'staff' ? 'page' : undefined}
                   className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
@@ -809,7 +908,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <span className="truncate font-semibold text-ink">
-                {activeView === 'staff' ? 'Staff Accounts' : 'Executive Dashboard'}
+                {activeView === 'staff' ? 'Staff Accounts' : activeView === 'trash' ? 'Trash' : 'Executive Dashboard'}
               </span>
             </div>
 
@@ -986,7 +1085,166 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </section>
           ) : null}
-          <div className={activeView === 'staff' ? 'hidden' : 'space-y-6'}>
+          {activeView === 'trash' && (
+            <section aria-labelledby="trash-heading" className="space-y-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gold-dark">Member Directory</p>
+                  <h1 id="trash-heading" className="mt-1 text-2xl font-bold tracking-tight text-ink">
+                    Trash
+                  </h1>
+                  <p className="mt-1 max-w-2xl text-sm text-ink-muted">
+                    Restore deleted member records or permanently remove them.
+                  </p>
+                </div>
+                <div className="w-full sm:max-w-xs">
+                  <label htmlFor="trash-search" className="sr-only">Search deleted members</label>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+                    <input
+                      id="trash-search"
+                      type="search"
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setTrashPage(1);
+                      }}
+                      placeholder="Search deleted members"
+                      className={`${inputBaseClass} pl-9`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {trashLoadError && (
+                <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-tint px-4 py-3 text-sm font-medium text-danger">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{trashLoadError}</span>
+                </div>
+              )}
+
+              <section className="overflow-hidden rounded-xl border border-parchment-border bg-surface shadow-xs">
+                <div className="border-b border-parchment-border bg-parchment/40 px-4 py-3 text-xs text-ink-muted">
+                  <span className="font-medium text-ink tabular-nums">
+                    {trashLoading ? 'Loading deleted records…' : `${trashTotal} deleted records`}
+                  </span>
+                </div>
+
+                {trashLoading ? (
+                  <div className="space-y-3 p-4" aria-busy="true">
+                    {[1, 2, 3].map((key) => (
+                      <div key={key} className="space-y-2 border-b border-parchment-border pb-3 last:border-0">
+                        <div className="h-4 w-2/5 rounded bg-parchment-deep" />
+                        <div className="h-3 w-3/5 rounded bg-parchment" />
+                      </div>
+                    ))}
+                  </div>
+                ) : trashMembers.length === 0 ? (
+                  <div className="px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">Trash is empty</p>
+                    <p className="mt-1 text-xs text-ink-muted">No deleted members match the current search.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-parchment-border bg-parchment/60 text-xs font-semibold text-ink-muted">
+                        <tr>
+                          <th className="px-4 py-3">Full Name</th>
+                          <th className="px-4 py-3">Reference</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-parchment-border">
+                        {trashMembers.map((member) => {
+                          const restoring = trashAction?.id === member.id && trashAction.type === 'restore';
+                          const permanentlyDeleting = trashAction?.id === member.id && trashAction.type === 'permanent-delete';
+                          const actionBusy = trashAction?.id === member.id;
+                          return (
+                            <tr key={member.id} className="hover:bg-parchment/40">
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-ink">
+                                  {member.fullName}
+                                </div>
+                                <div className="text-xs text-ink-muted">{member.phone}</div>
+                              </td>
+                              <td className="px-4 py-3 text-xs tabular-nums text-ink">{member.referenceCode}</td>
+                              <td className="px-4 py-3 text-xs text-ink">{member.status}</td>
+                              <td className="px-4 py-3">
+                                <div className="flex justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRestoreMember(member)}
+                                    disabled={Boolean(trashAction)}
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-md border border-forest/40 bg-white px-3 text-forest transition-colors hover:bg-forest-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-label={`Restore ${member.fullName}'s record`}
+                                    title="Restore member"
+                                  >
+                                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                    <span className="hidden sm:inline">{restoring ? 'Restoring…' : 'Restore'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handlePermanentlyDeleteMember(member)}
+                                    disabled={Boolean(trashAction)}
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-md border border-danger/40 bg-white px-3 text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-label={`Permanently delete ${member.fullName}'s record`}
+                                    title="Permanently delete member"
+                                  >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    <span className="hidden sm:inline">{permanentlyDeleting ? 'Deleting…' : 'Delete permanently'}</span>
+                                  </button>
+                                  {actionBusy && <span className="sr-only">Action in progress</span>}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {trashTotalPages > 1 && (
+                  <div className="flex flex-col gap-3 border-t border-parchment-border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-ink-muted tabular-nums">Page {trashPage} of {trashTotalPages}</span>
+                    <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                      <label htmlFor="trash-rows-per-page" className="text-ink-muted">Rows per page</label>
+                      <select
+                        id="trash-rows-per-page"
+                        value={trashPageSize}
+                        onChange={(event) => {
+                          setTrashPageSize(Number(event.target.value));
+                          setTrashPage(1);
+                        }}
+                        className="h-10 rounded-md border border-parchment-rule bg-white px-3 text-sm font-medium text-ink outline-none transition-colors hover:border-maroon focus:border-maroon"
+                      >
+                        {[5, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={trashPage <= 1}
+                        onClick={() => setTrashPage((current) => current - 1)}
+                        className="min-h-10 rounded-md border border-parchment-rule bg-white px-3.5 font-medium text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:bg-parchment/40 disabled:text-ink-muted"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        disabled={trashPage >= trashTotalPages}
+                        onClick={() => setTrashPage((current) => current + 1)}
+                        className="min-h-10 rounded-md border border-maroon bg-white px-3.5 font-medium text-maroon transition-colors hover:bg-maroon-tint disabled:cursor-not-allowed disabled:border-parchment-rule disabled:bg-parchment/40 disabled:text-ink-muted"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </section>
+          )}
+
+          <div className={activeView === 'dashboard' ? 'space-y-6' : 'hidden'}>
           {/* Dark Emerald Greeting Banner */}
           <section className="emerald-hero-gradient relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-md sm:px-8">
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -1305,7 +1563,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   <thead className="border-b border-parchment-border bg-parchment/60 text-xs font-semibold text-ink-muted">
                     <tr>
                       <th className="w-12 px-4 py-3">#</th>
-                      <th className="px-4 py-3">ኮድ / ዶክ. ቁጥር</th>
                       <th className="px-4 py-3">ሙሉ ስም / Full Name</th>
                       <th className="px-4 py-3">ስልክ / Phone</th>
                       <th className="px-4 py-3">ምዝገባ ዓ.ም.</th>
@@ -1323,10 +1580,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                         <tr key={m.id} className="hover:bg-parchment/40">
                           <td className="px-4 py-3 text-xs font-semibold text-ink-muted tabular-nums">
                             {rowNumber}
-                          </td>
-                          <td className="px-4 py-3 tabular-nums">
-                            <div className="font-semibold text-ink">{m.documentNumber || '—'}</div>
-                            <div className="text-xs text-ink-muted">{m.referenceCode}</div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-ink">
@@ -1370,6 +1623,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                             >
                               <Pencil className="h-4 w-4" aria-hidden="true" />
                             </button>
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteMember(m)}
+                                disabled={deletingMember}
+                                className="ml-2 inline-flex h-11 w-11 items-center justify-center rounded-md border border-danger/40 bg-white text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                aria-label={`Move ${m.account.name}'s record to Trash`}
+                                title="Move to Trash"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1392,7 +1657,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                             {m.account.name} {m.account.fatherName} {m.personal.grandfatherName}
                           </p>
                           <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                            {m.documentNumber || m.referenceCode} · {m.account.phone}
+                            {m.referenceCode} · {m.account.phone}
                           </p>
                         </div>
                         <span
@@ -1432,6 +1697,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                       >
                         <Pencil className="mx-auto h-4 w-4" aria-hidden="true" />
                         </button>
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMember(m)}
+                            disabled={deletingMember}
+                            className="h-11 w-11 rounded-md border border-danger/40 bg-white text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                            aria-label={`Move ${m.account.name}'s record to Trash`}
+                            title="Move to Trash"
+                          >
+                            <Trash2 className="mx-auto h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </li>
                   );
@@ -1619,23 +1896,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   የአስተዳዳሪ ብቻ መረጃዎች / Admin-Only Fields
                 </h3>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <FormField
-                    id="admin-doc-number"
-                    labelAm="የዶክመንት ቁጥር"
-                    labelEn="Doc No."
-                  >
-                    <input
-                      id="admin-doc-number"
-                      type="text"
-                      maxLength={FIELD_LIMITS.documentNumber}
-                      value={adminDocNumber}
-                      onChange={(e) => setAdminDocNumber(e.target.value)}
-                      placeholder="DOC-XXXX"
-                      className={`${inputBaseClass} tabular-nums`}
-                    />
-                  </FormField>
-
+                <div className="grid grid-cols-1 gap-4">
                   <FormField id="admin-status" labelAm="ሁኔታ" labelEn="Status">
                     <select
                       id="admin-status"
@@ -1685,8 +1946,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <section className="no-print order-last space-y-3 rounded-xl border border-parchment-border bg-parchment/40 p-5">
                   <h3 className="text-sm font-bold text-ink">Admin-Only Fields</h3>
                   <p className="text-xs text-ink-muted">These fields are visible but can only be changed by a super admin.</p>
-                  <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                    <ProfileField label="Doc No." value={selectedMember.documentNumber} />
+                  <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <ProfileField label="Membership type" value={selectedMember.membershipType} />
                     <ProfileField label="Status" value={selectedMember.status} />
                   </dl>

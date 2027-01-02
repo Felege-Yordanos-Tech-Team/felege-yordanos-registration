@@ -45,7 +45,7 @@ pnpm run dev
 
 db:migrate uses an advisory lock and records applied migration versions. It never drops tables. Bootstrap creates a real staff identity; there is no fake-data seed command.
 
-Member records, admin changes, soft deletion, and reviewed custom options are stored in Neon and accessed through authenticated backend APIs. Browser storage is not used for member data or registration drafts. Draft progress and selected files are lost on refresh before submission.
+Member records, admin changes, soft deletion, Trash restore/permanent deletion, and reviewed custom options are stored in Neon and accessed through authenticated backend APIs. Browser storage is not used for member data or registration drafts. Draft progress and selected files are lost on refresh before submission. Permanent deletion removes associated private Object Storage objects before the member rows are deleted; backups may retain historical data according to their retention policy.
 
 For production Neon, keep DATABASE_URL pointed at the restricted app_runtime role used by the running app. Run migrations separately:
 

@@ -21,16 +21,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
   if (!UUID.test(memberId)) return response({ error: 'Member not found.' }, 404);
   try {
     const body = await readJsonBody(request, 16_384) as UpdateAdminFieldsInput;
-    if (!body || typeof body !== 'object' || body.id !== memberId || !Number.isInteger(body.expectedVersion) || !['Active', 'Inactive'].includes(body.status) || typeof body.documentNumber !== 'string' || body.documentNumber.length > 40) {
-      return response({ error: 'Verification values are invalid.' }, 400);
+    if (!body || typeof body !== 'object' || body.id !== memberId || !Number.isInteger(body.expectedVersion) || !['Active', 'Inactive'].includes(body.status)) {
+      return response({ error: 'Status value is invalid.' }, 400);
     }
     const member = await withUserTransaction(actor.userId, async (client) => {
-      const current = await client.query<{ membership_type: string | null }>(
-        'select membership_type from public.members where id = $1 and deleted_at is null',
-        [memberId],
-      );
-      if (!current.rowCount) return null;
-      await client.query('select public.super_admin_set_verification($1::uuid, $2, $3, $4, $5::bigint)', [memberId, body.documentNumber, current.rows[0].membership_type ?? '', body.status, body.expectedVersion]);
+      await client.query('select public.super_admin_set_status($1::uuid, $2, $3::bigint)', [memberId, body.status, body.expectedVersion]);
       return getMemberRecord(client, memberId);
     });
     return member ? response({ member }) : response({ error: 'Member not found.' }, 404);
@@ -38,10 +33,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
     if (error instanceof RequestBodyTooLargeError) return response({ error: 'Request is too large.' }, 413);
     const code = (error as { code?: string })?.code;
     if (code === '40001') return response({ error: 'Record was modified concurrently. Reload and try again.' }, 409);
-    if (code === '23505') return response({ error: 'That document number is already assigned to another member.' }, 409);
     if (code === '42501') return response({ error: 'Super-admin access required.' }, 403);
     if (error instanceof SyntaxError || error instanceof TypeError) return response({ error: 'Verification values are invalid.' }, 400);
-    if (code === 'P0001' || code?.startsWith('22') || code?.startsWith('23')) return response({ error: 'Verification values are invalid.' }, 422);
-    return response({ error: 'Could not update verification fields.' }, 500);
+    if (code === 'P0001' || code?.startsWith('22') || code?.startsWith('23')) return response({ error: 'Status value is invalid.' }, 422);
+    return response({ error: 'Could not update member status.' }, 500);
   }
 }

@@ -6,7 +6,7 @@ Member records are persisted only in Neon PostgreSQL. Registration and admin flo
 
 - Authentication is local PostgreSQL authentication. Staff email addresses and salted scrypt password hashes are stored in public.auth_credentials; plaintext passwords are never stored.
 - Every protected server request validates the HttpOnly gubae_session cookie, the active staff_profiles row, and active user_roles inside a transaction.
-- Roles are super_admin and data_entry. Only super_admin may add/deactivate staff, set member status, membership type, document number, approve custom options, export data, or delete softly.
+- Roles are super_admin and data_entry. Only super_admin may add/deactivate staff, set member status, approve custom options, export data, move members to Trash, restore them, or permanently delete them. Membership type is captured at registration and is not editable from admin.
 - Sessions are random bearer tokens whose SHA-256 hashes are stored in PostgreSQL. Cookies are HttpOnly, SameSite=Lax, and expire after four hours. Logout and deactivation revoke sessions.
 - MFA is intentionally disabled and remains an accepted risk.
 
@@ -42,7 +42,7 @@ This revokes all existing sessions for that account. Never put these values in N
 - Runtime queries use the restricted app_runtime role, never the owner role.
 - Each transaction sets app.user_id; forced RLS policies derive authorization from the active staff row and role.
 - Security-definer authentication functions explicitly revoke PUBLIC execution and grant only the runtime role.
-- Registration and member edits use Neon transactions, optimistic version checks, and append-only audit entries. Super-admin verification, custom-option resolution, export, and soft deletion are checked on the server and again in database functions.
+- Registration and member edits use Neon transactions, optimistic version checks, and append-only audit entries. Super-admin status changes, custom-option resolution, export, Trash operations, restore, and permanent deletion are checked on the server and again in database functions. Permanent deletion removes associated private Object Storage objects before deleting the Neon rows; backups may retain historical data according to their retention policy.
 
 ## Files
 

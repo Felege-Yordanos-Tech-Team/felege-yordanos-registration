@@ -39,7 +39,6 @@ function formatGubaeAttendance(val: MemberRecord['gubae']['willAttend']): string
 export function buildMembersCsv(members: MemberRecord[]): string {
   const headers = [
     'Reference Code / የምዝገባ ኮድ',
-    'Document Number / የዶክመንት ቁጥር',
     'Status / ሁኔታ',
     'Membership Type / የአባልነት አይነት',
     'Registration Type / የምዝገባ አይነት',
@@ -120,7 +119,6 @@ export function buildMembersCsv(members: MemberRecord[]): string {
 
     return [
       escapeTextCell(m.referenceCode),
-      escapeTextCell(m.documentNumber),
       escapeTextCell(m.status),
       escapeTextCell(m.membershipType),
       escapeTextCell(m.personal.registrationType),
