@@ -103,6 +103,81 @@ interface StaffFieldErrors {
   confirmPassword?: string;
 }
 
+interface ConfirmationRequest {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: 'danger' | 'brand';
+  onConfirm: () => void | Promise<void>;
+}
+
+function ConfirmationModal({
+  request,
+  onCancel,
+}: {
+  request: ConfirmationRequest;
+  onCancel: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    confirmRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onCancel]);
+
+  const handleConfirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request.onConfirm();
+      onCancel();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-ink/55 p-4 backdrop-blur-xs"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirmation-modal-title"
+        aria-describedby="confirmation-modal-message"
+        className="w-full max-w-md rounded-2xl border border-parchment-border bg-white p-5 shadow-2xl sm:p-6"
+      >
+        <div className="flex items-start gap-3">
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${request.tone === 'danger' ? 'bg-danger-tint text-danger' : 'bg-brand-tint text-brand'}`}>
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="confirmation-modal-title" className="text-base font-bold text-ink">{request.title}</h2>
+            <p id="confirmation-modal-message" className="mt-1.5 text-sm leading-6 text-ink-muted">{request.message}</p>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onCancel} disabled={busy} className="min-h-[44px] rounded-md border border-parchment-rule bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50">
+            Cancel
+          </button>
+          <button ref={confirmRef} type="button" onClick={() => void handleConfirm()} disabled={busy} className={`min-h-[44px] rounded-md px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${request.tone === 'danger' ? 'bg-danger hover:opacity-90' : 'bg-maroon hover:bg-maroon-light'}`}>
+            {busy ? 'Working…' : request.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   const [members, setMembers] = useState<MemberRecord[]>([]);
@@ -143,6 +218,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [deletingMember, setDeletingMember] = useState(false);
   const [trashAction, setTrashAction] = useState<{ id: string; type: 'restore' | 'permanent-delete' } | null>(null);
+  const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [mergeTargetMap, setMergeTargetMap] = useState<Record<string, string>>({});
@@ -166,6 +242,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const actionLockRef = useRef(false);
   const refreshGenerationRef = useRef(0);
   const trashRefreshGenerationRef = useRef(0);
+  const openConfirmation = useCallback((request: ConfirmationRequest) => {
+    setConfirmation(request);
+  }, []);
 
   const cohortYears = useMemo(() => {
     const arr: number[] = [];
@@ -270,10 +349,22 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     document.body.classList.add('print-member-open');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-        setSelectedMember(null);
-        setIsEditingMember(false);
-        setMemberEditDirty(false);
+        const close = () => {
+          setSelectedMember(null);
+          setIsEditingMember(false);
+          setMemberEditDirty(false);
+        };
+        if (isEditingMember && memberEditDirty) {
+          openConfirmation({
+            title: 'Discard unsaved changes?',
+            message: 'Your member edits have not been saved. Do you want to discard them?',
+            confirmLabel: 'Discard changes',
+            tone: 'danger',
+            onConfirm: close,
+          });
+          return;
+        }
+        close();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -282,7 +373,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       document.body.classList.remove('print-member-open');
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selectedMember, isEditingMember, memberEditDirty]);
+  }, [selectedMember, isEditingMember, memberEditDirty, openConfirmation]);
 
   useEffect(() => {
     const fileId = selectedMember?.personal.photo?.fileId;
@@ -320,16 +411,40 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   };
 
   const closeMemberProfile = () => {
-    if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-    setSelectedMember(null);
-    setIsEditingMember(false);
-    setMemberEditDirty(false);
+    const close = () => {
+      setSelectedMember(null);
+      setIsEditingMember(false);
+      setMemberEditDirty(false);
+    };
+    if (isEditingMember && memberEditDirty) {
+      openConfirmation({
+        title: 'Discard unsaved changes?',
+        message: 'Your member edits have not been saved. Do you want to discard them?',
+        confirmLabel: 'Discard changes',
+        tone: 'danger',
+        onConfirm: close,
+      });
+      return;
+    }
+    close();
   };
 
   const cancelMemberEdit = () => {
-    if (memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-    setIsEditingMember(false);
-    setMemberEditDirty(false);
+    const cancel = () => {
+      setIsEditingMember(false);
+      setMemberEditDirty(false);
+    };
+    if (memberEditDirty) {
+      openConfirmation({
+        title: 'Discard unsaved changes?',
+        message: 'Your member edits have not been saved. Do you want to discard them?',
+        confirmLabel: 'Discard changes',
+        tone: 'danger',
+        onConfirm: cancel,
+      });
+      return;
+    }
+    cancel();
   };
 
   const handleMemberSaved = (updated: MemberRecord) => {
@@ -346,10 +461,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setAdminStatus(latest.status);
   };
 
-  const handleDeleteMember = async (member?: MemberRecord) => {
-    const target = member ?? selectedMember;
-    if (!isSuperAdmin || !target || deletingMember || (target.id === selectedMember?.id && isEditingMember)) return;
-    if (!window.confirm(`Move ${target.account.name} ${target.account.fatherName} (${target.referenceCode}) to Trash?`)) return;
+  const moveMemberToTrash = async (target: MemberRecord) => {
     setDeletingMember(true);
     try {
       await memberRepository.deleteMember(target.id);
@@ -369,9 +481,20 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
   };
 
-  const handleRestoreMember = async (member: TrashMemberRecord) => {
+  const handleDeleteMember = (member?: MemberRecord) => {
+    const target = member ?? selectedMember;
+    if (!isSuperAdmin || !target || deletingMember || (target.id === selectedMember?.id && isEditingMember)) return;
+    openConfirmation({
+      title: 'Move member to Trash?',
+      message: `${target.account.name} ${target.account.fatherName} (${target.referenceCode}) will leave the active member directory. You can restore this record from Trash later.`,
+      confirmLabel: 'Move to Trash',
+      tone: 'danger',
+      onConfirm: () => moveMemberToTrash(target),
+    });
+  };
+
+  const restoreMember = async (member: TrashMemberRecord) => {
     if (!isSuperAdmin || trashAction) return;
-    if (!window.confirm(`Restore ${member.fullName} to the member directory?`)) return;
     setTrashAction({ id: member.id, type: 'restore' });
     setTrashLoadError('');
     try {
@@ -386,9 +509,19 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     }
   };
 
-  const handlePermanentlyDeleteMember = async (member: TrashMemberRecord) => {
+  const handleRestoreMember = (member: TrashMemberRecord) => {
     if (!isSuperAdmin || trashAction) return;
-    if (!window.confirm(`Permanently delete ${member.fullName} (${member.referenceCode})? This cannot be undone.`)) return;
+    openConfirmation({
+      title: 'Restore member record?',
+      message: `${member.fullName} will return to the active member directory with all saved Neon data intact.`,
+      confirmLabel: 'Restore member',
+      tone: 'brand',
+      onConfirm: () => restoreMember(member),
+    });
+  };
+
+  const permanentlyDeleteMember = async (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
     setTrashAction({ id: member.id, type: 'permanent-delete' });
     setTrashLoadError('');
     try {
@@ -400,6 +533,17 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     } finally {
       setTrashAction(null);
     }
+  };
+
+  const handlePermanentlyDeleteMember = (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    openConfirmation({
+      title: 'Permanently delete member?',
+      message: `${member.fullName} (${member.referenceCode}) and its saved files will be permanently removed. This action cannot be undone.`,
+      confirmLabel: 'Delete permanently',
+      tone: 'danger',
+      onConfirm: () => permanentlyDeleteMember(member),
+    });
   };
 
   const handleSaveAdminFields = async () => {
@@ -2124,6 +2268,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </div>
           </div>
         </div>
+      )}
+      {confirmation && (
+        <ConfirmationModal request={confirmation} onCancel={() => setConfirmation(null)} />
       )}
       </div>
     </div>
