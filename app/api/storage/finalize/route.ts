@@ -28,17 +28,22 @@ export async function POST(request: Request) {
     if (body.kind !== 'photo' && body.kind !== 'form') throw new Error('Invalid upload kind.');
     bucket = STORAGE_BUCKETS[body.kind];
     stagingPath = body.stagingPath;
+    const pathMatch = stagingPath?.match(
+      new RegExp(`^staging/${staff.userId}/${body.memberId}/([0-9a-f-]{36})\\.(?:jpg|jpeg|png|pdf)$`, 'i'),
+    );
     if (
       !body.memberId ||
       !/^[0-9a-f-]{36}$/i.test(body.memberId) ||
       !body.uploadId ||
       !/^[0-9a-f-]{36}$/i.test(body.uploadId) ||
-      !stagingPath ||
-      !new RegExp(`^staging/${staff.userId}/${body.memberId}/[0-9a-f-]{36}\\.(?:jpg|jpeg|png|pdf)$`, 'i').test(stagingPath) ||
+      !pathMatch ||
+      pathMatch[1].toLowerCase() !== body.uploadId.toLowerCase() ||
       body.bucket !== bucket
     ) {
       throw new Error('Upload path, bucket, or member is invalid.');
     }
+    if (!stagingPath) throw new Error('Upload path is required.');
+    const validatedStagingPath = stagingPath;
 
     const result = await withUserTransaction(staff.userId, async (client) => {
       const existing = await client.query<{
@@ -72,11 +77,11 @@ export async function POST(request: Request) {
     });
 
     if (result.idempotent) {
-      await deleteObject(bucket, stagingPath).catch(() => undefined);
+      await deleteObject(bucket, validatedStagingPath).catch(() => undefined);
       return NextResponse.json({ file: result.file, idempotent: true });
     }
 
-    const input = await downloadObject(bucket, stagingPath);
+    const input = await downloadObject(bucket, validatedStagingPath);
     const processed = await processUpload(body.kind, input);
     finalPath = `members/${body.memberId}/${crypto.randomUUID()}.${processed.extension}`;
     await uploadObject(bucket, finalPath, processed.buffer, processed.mimeType);
@@ -124,7 +129,7 @@ export async function POST(request: Request) {
     });
 
     if (!file.idempotent) finalObjectCommitted = true;
-    await deleteObject(bucket, stagingPath).catch(() => undefined);
+    await deleteObject(bucket, validatedStagingPath).catch(() => undefined);
     if (file.idempotent) {
       if (finalPath) await deleteObject(bucket, finalPath).catch(() => undefined);
       return NextResponse.json({ file: file.file, idempotent: true });

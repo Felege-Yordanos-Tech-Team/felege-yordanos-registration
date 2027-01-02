@@ -1,5 +1,14 @@
 import type {NextConfig} from 'next';
 
+const storageOrigin = (() => {
+  try {
+    return new URL(process.env.AWS_ENDPOINT_URL_S3 ?? '').origin;
+  } catch {
+    return null;
+  }
+})();
+const neonStorageOriginPattern = 'https://*.storage.c-17.us-east-1.aws.neon.tech';
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   typescript: {
@@ -13,7 +22,7 @@ const nextConfig: NextConfig = {
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: blob:",
-      "connect-src 'self'",
+      `connect-src 'self' ${neonStorageOriginPattern}${storageOrigin ? ` ${storageOrigin}` : ''}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

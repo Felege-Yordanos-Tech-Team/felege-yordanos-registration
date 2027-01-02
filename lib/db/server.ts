@@ -72,6 +72,7 @@ export async function queryAsUser<T extends QueryResultRow>(
 export async function consumeLoginRateLimit(keyHash: string): Promise<boolean> {
   const client = await getPool().connect();
   try {
+    await assertRestrictedRuntimeRole(client);
     const result = await client.query<{ allowed: boolean }>(
       `select public.consume_login_rate_limit($1) as allowed`,
       [keyHash],

@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getStaffContext } from '@/lib/authz';
+import { isSameOriginRequest } from '@/lib/auth/server';
 import { withUserTransaction } from '@/lib/db/server';
 import { createDownloadUrl } from '@/lib/storage/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
   const staff = await getStaffContext();
   if (!staff) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
   try {
@@ -22,7 +26,10 @@ export async function POST(request: Request) {
     });
     if (!file) return NextResponse.json({ error: 'File not found.' }, { status: 404 });
     const url = await createDownloadUrl(file.bucket_name, file.storage_path);
-    return NextResponse.json({ url, expiresInSeconds: 300 });
+    return NextResponse.json(
+      { url, expiresInSeconds: 300 },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not create download URL.' }, { status: 400 });
   }

@@ -1,5 +1,32 @@
 # Project Status
 
+## Current task: production auth, registration, and storage hardening
+
+Fixed the production registration blockers found during the live diagnosis. Address hierarchy fields now persist through an authorized database function instead of a direct runtime-role update. Signed storage uploads are allowed by the CSP for the current Neon region, download URL issuance is same-origin protected and non-cacheable, upload finalization binds the staging UUID to the upload ID, and the login rate-limit query verifies the restricted runtime role.
+
+### Changed files
+
+- `db/migrations/012_registration_address_hierarchy_function.sql` adds the address hierarchy policy/function and ownership check.
+- `app/api/registration/route.ts` calls the authorized hierarchy function and preserves idempotent retries.
+- `next.config.ts` permits the Neon Object Storage origin used by the production project.
+- `app/api/storage/download-url/route.ts` adds same-origin protection and `no-store` responses.
+- `app/api/storage/finalize/route.ts` rejects staging paths whose UUID does not match `uploadId`.
+- `lib/db/server.ts` verifies the runtime role before consuming login rate limits.
+- `.env.example` documents the required server-only Object Storage variables.
+
+### Verification
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- Targeted ESLint: passed with the existing `RegistrationWizard.tsx` `<img>` warning.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack.
+- `git diff --check`: passed.
+
+### Release requirements
+
+- Apply migration `012_registration_address_hierarchy_function.sql` to the production branch with the direct migration/owner connection before deploying this application patch.
+- Confirm the Neon storage bucket CORS policy allows the production application origin, `PUT`, `OPTIONS`, and `Content-Type`; the application CSP alone cannot configure bucket CORS.
+- Keep `DATABASE_URL` on the restricted `app_runtime` role and keep `MIGRATION_DATABASE_URL` on the direct owner/migration role.
+
 ## Current task: address-tree town administration selection
 
 Fixed the address-tree selection flow for imported town administrations such as `Buee Town Administration`, which are represented as `Woreda` nodes in the location data. The selected town administration now fills the city value, clears the woreda value, and clears all related address errors in one state update so a stale red validation state is not retained.

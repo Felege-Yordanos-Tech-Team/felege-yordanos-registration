@@ -66,12 +66,18 @@ export async function POST(request: Request) {
       );
       const row = created.rows[0];
       if (!row) throw new Error('Registration could not be created.');
-      await client.query(
-        `update public.addresses
-            set region = $2, zone = $3, location_id = $4
-          where member_id = $1`,
-        [row.member_id, draft.address.region ?? '', draft.address.zone ?? '', draft.address.locationId ?? ''],
-      );
+      const duplicateWarnings = row.duplicate_warnings;
+      const isIdempotentRetry =
+        typeof duplicateWarnings === 'object' &&
+        duplicateWarnings !== null &&
+        'idempotent_retry' in duplicateWarnings &&
+        duplicateWarnings.idempotent_retry === true;
+      if (!isIdempotentRetry) {
+        await client.query(
+          `select public.set_registration_address_hierarchy($1, $2, $3, $4)`,
+          [row.member_id, draft.address.region ?? '', draft.address.zone ?? '', draft.address.locationId ?? ''],
+        );
+      }
       return row;
     });
 
