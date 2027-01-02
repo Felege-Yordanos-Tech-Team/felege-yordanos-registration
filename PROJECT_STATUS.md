@@ -1,5 +1,20 @@
 # Project Status
 
+## Current task: icon-based member actions
+
+Updated the member directory actions to use compact eye and pencil icons. The eye opens a member profile, and the pencil opens that profile directly in edit mode. Desktop rows, mobile cards, and the profile header use accessible labels and hover titles while preserving the existing interaction behavior.
+
+### Changed files
+
+- `components/AdminConsole.tsx` adds direct edit actions and icon-only view/edit controls for desktop, mobile, and the profile header.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/AdminConsole.tsx`: passed with the existing `@next/next/no-img-element` warning.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack.
+
 ## Current task: production auth, registration, and storage hardening
 
 Fixed the production registration blockers found during the live diagnosis. Address hierarchy fields now persist through an authorized database function instead of a direct runtime-role update. Signed storage uploads are allowed by the CSP for the current Neon region, download URL issuance is same-origin protected and non-cacheable, upload finalization binds the staging UUID to the upload ID, and the login rate-limit query verifies the restricted runtime role.

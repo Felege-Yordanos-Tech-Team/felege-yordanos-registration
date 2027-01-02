@@ -254,6 +254,11 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setAdminFeedback(null);
   };
 
+  const openProfileForEdit = (member: MemberRecord) => {
+    openProfile(member);
+    setIsEditingMember(true);
+  };
+
   const closeMemberProfile = () => {
     if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
     setSelectedMember(null);
@@ -1279,10 +1284,21 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                             <button
                               type="button"
                               onClick={() => openProfile(m)}
-                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-maroon px-3.5 py-2 text-xs font-semibold text-maroon hover:bg-maroon-tint"
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink transition-colors hover:border-maroon hover:bg-maroon-tint hover:text-maroon [&>span]:sr-only"
+                              aria-label={`View ${m.account.name}'s profile`}
+                              title="View profile"
                             >
                               <Eye className="h-4 w-4" aria-hidden="true" />
                               <span>መዝገብ / View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openProfileForEdit(m)}
+                              className="ml-2 inline-flex h-11 w-11 items-center justify-center rounded-md border border-maroon bg-maroon text-white transition-colors hover:bg-maroon-light"
+                              aria-label={`Edit ${m.account.name}'s profile`}
+                              title="Edit profile"
+                            >
+                              <Pencil className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </td>
                         </tr>
@@ -1326,14 +1342,27 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                           </span>
                         )}
                       </p>
-                      <button
+                      <div className="flex gap-2">
+                        <button
                         type="button"
                         onClick={() => openProfile(m)}
-                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-maroon px-3 text-sm font-semibold text-maroon hover:bg-maroon-tint"
+                        className="flex h-11 flex-1 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink transition-colors hover:border-maroon hover:bg-maroon-tint hover:text-maroon [&>span]:sr-only"
+                        aria-label={`View ${m.account.name}'s profile`}
+                        title="View profile"
                       >
                         <Eye className="h-4 w-4" aria-hidden="true" />
                         <span>መዝገብ ክፈት / View Profile</span>
                       </button>
+                        <button
+                        type="button"
+                        onClick={() => openProfileForEdit(m)}
+                        className="h-11 flex-1 rounded-md border border-maroon bg-maroon text-white transition-colors hover:bg-maroon-light"
+                        aria-label={`Edit ${m.account.name}'s profile`}
+                        title="Edit profile"
+                      >
+                        <Pencil className="mx-auto h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </li>
                   );
                 })}
@@ -1448,11 +1477,13 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     }
                     setProfileFeedback(null);
                   }}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-md border transition-colors [&>span]:sr-only ${
                     isEditingMember
                       ? 'border-parchment-rule bg-white text-ink hover:bg-parchment'
                       : 'border-maroon bg-maroon text-white hover:bg-maroon-light'
                   }`}
+                  aria-label={isEditingMember ? 'Cancel editing' : 'Edit profile'}
+                  title={isEditingMember ? 'Cancel editing' : 'Edit profile'}
                 >
                   {isEditingMember ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
                   <span>{isEditingMember ? 'Cancel' : 'Edit'}</span>
