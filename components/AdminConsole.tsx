@@ -655,7 +655,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             .print-only.print-profile-brand {
               display: flex !important;
               align-items: center;
+              justify-content: center;
               gap: 10px;
+              text-align: center;
               border-bottom: 2px solid #185F55;
               padding-bottom: 9px;
             }

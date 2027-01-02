@@ -1,5 +1,15 @@
 # Project Status
 
+## Current task: center printed profile header
+
+Centered the printed school logo and member identity block so the print header is visually balanced across the page in both browser print and the separate print window.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack after the sandbox-only `spawn EPERM` retry with elevated permissions.
+
 ## Current task: polished member profile printing
 
 Improved the member profile print output with a dedicated A4 print layout. The document now has a clear school/member identity header, readable print typography, consistent section cards, compact spacing, and a stable two-column detail layout. The same print rules are applied to both the browser print stylesheet and the separate print window opened by the Print action.
