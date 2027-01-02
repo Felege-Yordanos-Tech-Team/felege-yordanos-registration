@@ -466,7 +466,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     try {
       await memberRepository.deleteMember(target.id);
       if (selectedMember?.id === target.id) setSelectedMember(null);
-      setToast('Member record moved to Trash.');
+      showToast('Member record moved to Trash.');
       void refreshData();
       if (activeView === 'trash') void refreshTrash();
     } catch (error) {
@@ -499,7 +499,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setTrashLoadError('');
     try {
       await memberRepository.restoreMember(member.id);
-      setToast('Member record restored.');
+      showToast('Member record restored.');
       void refreshData();
       void refreshTrash();
     } catch (error) {
@@ -526,7 +526,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setTrashLoadError('');
     try {
       await memberRepository.permanentlyDeleteMember(member.id);
-      setToast('Member record permanently deleted.');
+      showToast('Member record permanently deleted.');
       void refreshTrash();
     } catch (error) {
       setTrashLoadError(error instanceof Error ? error.message : 'Could not permanently delete the member record.');
@@ -667,6 +667,46 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setStaffFeedback(null);
   };
 
+  const createStaffAccount = async (
+    displayName: string,
+    email: string,
+    password: string,
+    role: StaffRole,
+  ) => {
+    setStaffSubmitting(true);
+    setStaffFeedback(null);
+    try {
+      const response = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email,
+          displayName,
+          password,
+          roles: [role],
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.error === 'string' ? data.error : 'Could not add staff account.'
+        );
+      }
+
+      setStaffForm({ displayName: '', email: '', password: '', confirmPassword: '', role: 'data_entry' });
+      setStaffFeedback({ type: 'ok', text: 'Staff account created successfully.' });
+    } catch (error) {
+      setStaffFeedback({
+        type: 'err',
+        text: error instanceof Error ? error.message : 'Could not add staff account.',
+      });
+    } finally {
+      setStaffForm((current) => ({ ...current, password: '', confirmPassword: '' }));
+      setStaffSubmitting(false);
+    }
+  };
+
   const handleCreateStaff = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isSuperAdmin || staffSubmitting) return;
@@ -694,42 +734,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       setStaffFeedback(null);
       return;
     }
-    if (staffForm.role === 'super_admin' && !window.confirm('Create this account with full super-admin access?')) {
+    if (staffForm.role === 'super_admin') {
+      openConfirmation({
+        title: 'Create super-admin account?',
+        message: `${displayName} will receive full administrative access to member records and staff settings.`,
+        confirmLabel: 'Create account',
+        tone: 'brand',
+        onConfirm: () => createStaffAccount(displayName, email, password, staffForm.role),
+      });
       return;
     }
 
-    setStaffSubmitting(true);
-    setStaffFeedback(null);
-    try {
-      const response = await fetch('/api/admin/staff', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          email,
-          displayName,
-          password,
-          roles: [staffForm.role],
-        }),
-      });
-      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
-      if (!response.ok) {
-        throw new Error(
-          typeof data?.error === 'string' ? data.error : 'Could not add staff account.'
-        );
-      }
-
-      setStaffForm({ displayName: '', email: '', password: '', confirmPassword: '', role: 'data_entry' });
-      setStaffFeedback({ type: 'ok', text: 'Staff account created successfully.' });
-    } catch (error) {
-      setStaffFeedback({
-        type: 'err',
-        text: error instanceof Error ? error.message : 'Could not add staff account.',
-      });
-    } finally {
-      setStaffForm((current) => ({ ...current, password: '', confirmPassword: '' }));
-      setStaffSubmitting(false);
-    }
+    await createStaffAccount(displayName, email, password, staffForm.role);
   };
 
   const handleSignOut = () => {
@@ -898,6 +914,27 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   return (
     <div className="flex min-h-dvh">
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed right-4 top-4 z-[60] flex max-w-sm items-start gap-3 rounded-xl border border-forest/30 bg-white px-4 py-3 text-sm font-medium text-forest shadow-xl ring-1 ring-ink/5 sm:right-6 sm:top-6"
+        >
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-tint">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1 pt-1">{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast('')}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-forest/70 transition-colors hover:bg-forest-tint hover:text-forest"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
@@ -1412,16 +1449,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </Link>
             </div>
           </section>
-
-          {toast && (
-            <div
-              role="status"
-              className="flex items-center gap-2 rounded-xl border border-forest/30 bg-forest-tint px-4 py-3 text-sm font-medium text-forest"
-            >
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{toast}</span>
-            </div>
-          )}
 
           {loadError && (
             <div

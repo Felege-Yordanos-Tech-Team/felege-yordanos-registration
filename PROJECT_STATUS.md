@@ -349,3 +349,19 @@ The patch passed final review for its original local/mock scope. Its production 
 Updated `db/migrations/006_local_auth.sql`, `db/migrations/007_local_auth_hardening.sql`, and `db/neon-schema.sql` so the local-auth functions set `app.auth_internal` inside their function bodies instead of using a custom `SET` clause. This avoids Neon SQLSTATE `42501` permission errors while preserving the internal RLS policy behavior.
 
 Verification: `git diff --check` passed. The Neon migration should be rerun against the production owner connection after the previously failed transaction; no destructive reset is required.
+
+## Current task: professional notifications and modal confirmations
+
+Admin success notifications now render as fixed, dismissible top-right toasts instead of taking up space in the dashboard content. Member trash, restore, permanent-delete, and export messages use the shared auto-dismissing toast helper. The remaining native super-admin creation confirmation was replaced with the existing accessible in-app modal, so the admin console has no executable browser `alert()` or `confirm()` calls.
+
+### Changed files
+
+- `components/AdminConsole.tsx` moves the toast to the global admin shell, adds dismiss controls, normalizes member action notifications through `showToast`, and replaces the super-admin account browser confirmation with `ConfirmationModal`.
+
+### Verification
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/AdminConsole.tsx`: passed with the existing `@next/next/no-img-element` warning.
+- `pnpm build`: passed; all existing app and API routes remain in the production route manifest.
+- `git diff --check`: passed with Git line-ending normalization warnings only.
+- Native prompt scan across `app`, `components`, and `lib`: no executable `window.alert()`, `window.confirm()`, or `alert()` calls found; remaining matches are comments documenting non-native confirmations.
