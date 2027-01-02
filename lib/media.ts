@@ -28,7 +28,17 @@ function sanitizeFileName(rawName: string): string {
   return cleaned || 'file';
 }
 
-export type DetectedFileKind = 'pdf' | 'png' | 'jpeg' | 'webp' | 'gif' | 'unknown';
+export type DetectedFileKind =
+  | 'pdf'
+  | 'png'
+  | 'jpeg'
+  | 'webp'
+  | 'gif'
+  | 'bmp'
+  | 'tiff'
+  | 'avif'
+  | 'heic'
+  | 'unknown';
 
 /**
  * Inspects the real leading bytes (magic numbers) of a file rather than trusting
@@ -97,6 +107,25 @@ export async function detectFileKindByContent(file: File): Promise<DetectedFileK
     bytes[11] === 0x50
   ) {
     return 'webp';
+  }
+
+  // BMP: "BM" signature.
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'bmp';
+
+  // TIFF and BigTIFF, little-endian or big-endian.
+  if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0x49 && bytes[1] === 0x49 && (bytes[2] === 0x2a || bytes[2] === 0x2b) && bytes[3] === 0x00) ||
+      (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && (bytes[3] === 0x2a || bytes[3] === 0x2b)))
+  ) {
+    return 'tiff';
+  }
+
+  // AVIF and HEIF/HEIC are ISO-BMFF containers identified by their ftyp brand.
+  if (bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+    const brand = String.fromCharCode(...bytes.slice(8, 12)).toLowerCase();
+    if (brand === 'avif' || brand === 'avis') return 'avif';
+    if (['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'].includes(brand)) return 'heic';
   }
 
   return 'unknown';
@@ -213,30 +242,30 @@ export async function compressPhotoFile(
     detectedKind !== 'jpeg' &&
     detectedKind !== 'png' &&
     detectedKind !== 'webp' &&
-    detectedKind !== 'gif'
+    detectedKind !== 'gif' &&
+    detectedKind !== 'bmp' &&
+    detectedKind !== 'tiff' &&
+    detectedKind !== 'avif' &&
+    detectedKind !== 'heic'
   ) {
     throw new Error(
-      'እባክዎ ትክክለኛ የፎቶ ፋይል (JPEG፣ PNG፣ WebP ወይም GIF) ይምረጡ / Invalid image content. SVG and non-image files are not allowed.'
+      'እባክዎ ትክክለኛ የምስል ፋይል ይምረጡ / Choose a valid raster image. SVG and non-image files are not allowed.'
     );
   }
 
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('ፎቶውን ማንበብ አልተቻለም / Failed to read image file.'));
-    reader.readAsDataURL(file);
-  });
-
-  if (!isSafeImageDataUrl(dataUrl)) {
-    throw new Error('ትክክለኛ ያልሆነ የምስል ቅርጸት / Unsupported image format.');
+  const objectUrl = URL.createObjectURL(file);
+  let img!: HTMLImageElement;
+  try {
+    img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () =>
+        reject(new Error('This image format could not be opened by your browser. Try saving it as JPG or PNG.'));
+      el.src = objectUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
-
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('ፎቶውን መጫን አልተቻለም / Failed to load image.'));
-    el.src = dataUrl;
-  });
 
   let { width, height } = img;
   if (width > maxDimension || height > maxDimension) {

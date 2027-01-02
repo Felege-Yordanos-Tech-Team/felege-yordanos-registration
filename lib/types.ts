@@ -11,9 +11,9 @@ export interface StoredFileMeta {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  /** Future private Neon Object Storage path, e.g. members/{uuid}/form.pdf */
-  storagePath: string;
-  /** Used in mock mode only for previews */
+  /** Internal private object path. Browser member APIs do not return it. */
+  storagePath?: string;
+  /** In-memory preview only; never persisted in the database. */
   previewDataUrl?: string;
 }
 
@@ -134,9 +134,10 @@ export interface GubaeInfo {
 }
 
 export interface RegistrationDraft {
-  id: string; // UUID generated when draft starts (matches future Neon row id)
+  id: string; // Idempotency key sent with the Neon registration request
   currentStep: number; // 1–8
   account: AccountInfo;
+  membershipType: string;
   personal: PersonalInfo;
   address: AddressInfo;
   education: EducationEntry[];
@@ -148,13 +149,13 @@ export interface RegistrationDraft {
 }
 
 export interface AdminOnlyFields {
-  documentNumber: string;
   membershipType: string;
   status: 'Active' | 'Inactive';
 }
 
 export interface MemberRecord extends AdminOnlyFields {
   id: string;
+  version: number;
   referenceCode: string;
   account: AccountInfo;
   personal: PersonalInfo;
@@ -165,9 +166,8 @@ export interface MemberRecord extends AdminOnlyFields {
   gubae: GubaeInfo;
   consentAcceptedAt: string;
   submittedAt: string;
-  updatedAt: string; // Used for optimistic concurrency control (20+ concurrent users)
+  updatedAt: string; // Timestamp from Neon; writes use the version field.
   customOptions: CustomOptionRecord[];
-  isSampleData?: boolean;
 }
 
 export interface MemberFilter {
@@ -189,6 +189,18 @@ export interface MemberPageResult {
   pageSize: number;
 }
 
+export interface TrashMemberRecord {
+  id: string;
+  referenceCode: string;
+  fullName: string;
+  phone: string;
+  status: 'Active' | 'Inactive';
+  membershipType: string;
+  submittedAt: string;
+  deletedAt: string;
+  deletionReason: string;
+}
+
 export interface AdminStats {
   total: number;
   active: number;
@@ -196,13 +208,12 @@ export interface AdminStats {
   pendingUnverifiedOptions: number;
   gubaeYes: number;
   gubaeFamilyTotal: number;
+  membershipTypeDistribution: Array<{ label: string; count: number }>;
 }
 
 export interface UpdateAdminFieldsInput {
   id: string;
-  expectedUpdatedAt: string;
-  documentNumber: string;
-  membershipType: string;
+  expectedVersion: number;
   status: 'Active' | 'Inactive';
 }
 
@@ -244,7 +255,7 @@ export type EditableGubaeInfo = Pick<GubaeInfo, 'willAttend' | 'familyMembersCou
 
 export interface UpdateMemberInput {
   id: string;
-  expectedUpdatedAt: string;
+  expectedVersion: number;
   account: EditableAccountInfo;
   personal: EditablePersonalInfo;
   address: EditableAddressInfo;
@@ -259,17 +270,8 @@ export interface ResolveCustomOptionInput {
   reviewNote?: string;
 }
 
-/**
- * Single Data Access Layer contract.
- * Replace MockMemberRepository with a NeonMemberRepository (Postgres + private Object Storage)
- * when connecting production backend — zero UI changes required.
- */
+/** Browser-facing client for authenticated server APIs backed by Neon PostgreSQL. */
 export interface MemberRepository {
-  loadDraft(): RegistrationDraft | null;
-  saveDraft(draft: RegistrationDraft): RegistrationDraft;
-  clearDraft(): void;
-
-  submitMember(draft: RegistrationDraft): Promise<MemberRecord>;
   listMembers(filter?: MemberFilter): Promise<MemberPageResult>;
   getMember(id: string): Promise<MemberRecord | null>;
   getStats(): Promise<AdminStats>;
@@ -278,5 +280,9 @@ export interface MemberRepository {
   updateMember(input: UpdateMemberInput): Promise<MemberRecord>;
   updateAdminFields(input: UpdateAdminFieldsInput): Promise<MemberRecord>;
   resolveCustomOption(input: ResolveCustomOptionInput): Promise<MemberRecord>;
-  listAllForExport(filter?: MemberFilter): Promise<MemberRecord[]>;
+  exportCsv(filter?: MemberFilter): Promise<string>;
+  deleteMember(id: string): Promise<void>;
+  listTrashMembers(filter?: Pick<MemberFilter, 'search' | 'page' | 'pageSize'>): Promise<{ items: TrashMemberRecord[]; total: number; page: number; pageSize: number }>;
+  restoreMember(id: string): Promise<void>;
+  permanentlyDeleteMember(id: string): Promise<void>;
 }

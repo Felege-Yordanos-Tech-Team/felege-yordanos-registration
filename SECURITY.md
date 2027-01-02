@@ -1,18 +1,18 @@
 # Security and operations
 
-This document describes the current local PostgreSQL authentication boundary. The registration wizard and admin console remain mock-data UI until the explicitly deferred Phase 3 integration; do not enter real member data yet.
+Member records are persisted only in Neon PostgreSQL. Registration and admin flows call authenticated server APIs; browser storage and mock member repositories are not used. Registration drafts and selected upload files remain in memory until submission.
 
 ## Identity and access
 
 - Authentication is local PostgreSQL authentication. Staff email addresses and salted scrypt password hashes are stored in public.auth_credentials; plaintext passwords are never stored.
 - Every protected server request validates the HttpOnly gubae_session cookie, the active staff_profiles row, and active user_roles inside a transaction.
-- Roles are super_admin and data_entry. Only super_admin may add/deactivate staff, set member status, membership type, document number, approve custom options, export data, or delete softly.
+- Roles are super_admin and data_entry. Only super_admin may add/deactivate staff, set member status, approve custom options, export data, move members to Trash, restore them, or permanently delete them. Membership type is captured at registration and is not editable from admin.
 - Sessions are random bearer tokens whose SHA-256 hashes are stored in PostgreSQL. Cookies are HttpOnly, SameSite=Lax, and expire after four hours. Logout and deactivation revoke sessions.
 - MFA is intentionally disabled and remains an accepted risk.
 
 ## Bootstrap and password recovery
 
-Set these server-only variables for the one-time bootstrap:
+Set these server-only variables in `.env.local` for local setup, or in the operator's secure environment for production. Do not pass passwords as command-line arguments:
 
 ~~~env
 ADMIN_EMAIL=felege@info.com
@@ -23,11 +23,11 @@ ADMIN_INITIAL_PASSWORD=<strong password>
 Run the bootstrap with the direct migration connection:
 
 ~~~powershell
-$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>"
+$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>?sslmode=verify-full"
 pnpm auth:bootstrap
 ~~~
 
-Bootstrap uses a transaction-scoped advisory lock, claims an uncredentialed seeded super-admin when present, refuses to overwrite an existing credentialed super-admin, and never prints the password. Remove ADMIN_INITIAL_PASSWORD from production after setup.
+Bootstrap uses a transaction-scoped advisory lock, creates a new super-admin identity, refuses to overwrite an existing credentialed super-admin, and never prints the password. Remove ADMIN_INITIAL_PASSWORD from production after setup.
 
 To change an existing super-admin password, set the same variables and run:
 
@@ -42,7 +42,7 @@ This revokes all existing sessions for that account. Never put these values in N
 - Runtime queries use the restricted app_runtime role, never the owner role.
 - Each transaction sets app.user_id; forced RLS policies derive authorization from the active staff row and role.
 - Security-definer authentication functions explicitly revoke PUBLIC execution and grant only the runtime role.
-- Member saves use one transaction, an idempotency key, optimistic version checks, duplicate warnings without blocking, and append-only audit entries.
+- Registration and member edits use Neon transactions, optimistic version checks, and append-only audit entries. Super-admin status changes, custom-option resolution, export, Trash operations, restore, and permanent deletion are checked on the server and again in database functions. Permanent deletion removes associated private Object Storage objects before deleting the Neon rows; backups may retain historical data according to their retention policy.
 
 ## Files
 
@@ -58,4 +58,4 @@ Run daily pg_dump backups with scripts/backup-database.ps1 and separately back u
 
 ## Verification status
 
-Run pnpm exec tsc --noEmit --incremental false, pnpm lint, pnpm build, pnpm db:migrate, pnpm test:db, and pnpm test:auth before deployment. The local auth integration test requires a running app and operator-controlled test credentials.
+Run pnpm exec tsc --noEmit --incremental false, pnpm lint, pnpm build, pnpm db:migrate, pnpm test:db, and pnpm test:auth before deployment. The local auth integration test requires a running app and operator-controlled test credentials. Never run mutating integration tests against production.

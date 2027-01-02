@@ -113,7 +113,7 @@ create table public.members (
   gender text not null, marital_status text not null, registration_type text not null,
   status text not null default 'Inactive' check (status in ('Active', 'Inactive')),
   membership_type text, consent_accepted_at timestamptz not null, consent_version text not null default 'v1',
-  source text not null default 'staff' check (source in ('staff', 'seed')),
+  source text not null default 'staff' check (source = 'staff'),
   created_by_user_id uuid not null references public.staff_profiles(user_id) on delete restrict,
   version bigint not null default 1 check (version > 0), created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()), submitted_at timestamptz not null default timezone('utc', now()),

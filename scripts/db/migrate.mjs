@@ -10,6 +10,18 @@ const directory = path.join(root, 'db', 'migrations');
 const connectionString = process.env.MIGRATION_DATABASE_URL;
 if (!connectionString) throw new Error('MIGRATION_DATABASE_URL must be a direct owner/migration connection, never the app runtime role.');
 
+const parsedConnection = new URL(connectionString);
+const isNeon = parsedConnection.hostname.toLowerCase().endsWith('.neon.tech');
+const connectionHost = parsedConnection.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+const isLocal = ['localhost', '127.0.0.1', '::1'].includes(connectionHost);
+if (!isNeon && !isLocal) throw new Error('Migration connection must be local PostgreSQL or Neon with verified TLS.');
+const sslModes = parsedConnection.searchParams.getAll('sslmode');
+if (['host', 'hostaddr', 'ssl', 'sslrootcert', 'sslcert', 'sslkey'].some((key) => parsedConnection.searchParams.has(key))) {
+  throw new Error('Migration connection cannot override its validated host or TLS settings.');
+}
+if (isNeon && (sslModes.length !== 1 || sslModes[0] !== 'verify-full')) {
+  throw new Error('Neon migration connection must set sslmode=verify-full.');
+}
 const client = new Client({ connectionString });
 await client.connect();
 try {

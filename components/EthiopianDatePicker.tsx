@@ -42,7 +42,7 @@ export function EthiopianDatePicker({
     if (value?.year && value.year >= minYear && value.year <= maxYear) return value.year;
     if (todayEC.year >= minYear && todayEC.year <= maxYear) return todayEC.year;
     return maxYear;
-  }, [value?.year, minYear, maxYear, todayEC.year]);
+  }, [value, minYear, maxYear, todayEC.year]);
 
   const [viewYear, setViewYear] = useState<number>(defaultYear);
   const [viewMonth, setViewMonth] = useState<number>(value?.month || todayEC.month || 1);

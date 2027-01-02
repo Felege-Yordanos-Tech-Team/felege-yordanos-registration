@@ -91,7 +91,6 @@ export const FIELD_LIMITS = {
   occupationOrRole: 120,
   employer: 120,
   workLocation: 120,
-  documentNumber: 40,
   reviewNote: 200,
   familyMembersMax: 50,
 } as const;

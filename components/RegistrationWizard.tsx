@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -58,10 +58,16 @@ import {
 } from './wizard/WizardRecordsSteps';
 import { WizardReviewStep } from './wizard/WizardReviewStep';
 
+function imageDataUrlToBlob(dataUrl: string): Blob {
+  if (!isSafeImageDataUrl(dataUrl)) throw new Error('The compressed photo data is invalid.');
+  const [header, base64] = dataUrl.split(',', 2);
+  const mimeType = header.slice('data:'.length).split(';', 1)[0];
+  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: mimeType });
+}
+
 export function RegistrationWizard() {
   const [draft, setDraft] = useState<RegistrationDraft>(() => createEmptyDraft());
-  const [hydrated, setHydrated] = useState(false);
-  const [lastSavedLabel, setLastSavedLabel] = useState<string>('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [reviewStepErrors, setReviewStepErrors] = useState<Record<number, FieldErrors>>({});
   const [photoStatus, setPhotoStatus] = useState<string>('');
@@ -149,33 +155,6 @@ export function RegistrationWizard() {
       .sort((a, b) => a.localeCompare(b)),
     [isFederalCity, selectedCityId, selectedZoneId],
   );
-  // Hydrate saved draft once on client mount
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      const saved = memberRepository.loadDraft();
-      if (saved) {
-        setDraft(saved);
-        setLastSavedLabel('ረቂቅ ተመልሷል / Draft restored');
-      }
-      setHydrated(true);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, []);
-
-  // Auto-save draft changes (debounced) until submitted
-  useEffect(() => {
-    if (!hydrated || submittedRecord) return;
-    const timer = window.setTimeout(() => {
-      memberRepository.saveDraft(draft);
-      const timeStr = new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      setLastSavedLabel(`ተቀምጧል ${timeStr} / Saved`);
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [draft, hydrated, submittedRecord]);
-
   const scrollToTop = () => {
     formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -291,7 +270,6 @@ export function RegistrationWizard() {
     setSubmitError('');
     const nextDraft = { ...draft, currentStep: target };
     setDraft(nextDraft);
-    memberRepository.saveDraft(nextDraft);
     if (target === 8) {
       const check = validateAllForSubmit(nextDraft);
       setReviewStepErrors(check.stepErrors);
@@ -306,7 +284,7 @@ export function RegistrationWizard() {
     try {
       const compressed = await compressPhotoFile(file, draft.id);
       if (!compressed.previewDataUrl) throw new Error('The compressed photo preview is unavailable.');
-      const compressedBlob = await (await fetch(compressed.previewDataUrl)).blob();
+      const compressedBlob = imageDataUrlToBlob(compressed.previewDataUrl);
       photoUploadFileRef.current = new File([compressedBlob], compressed.fileName, {
         type: compressed.mimeType,
       });
@@ -406,61 +384,17 @@ export function RegistrationWizard() {
         referenceCode: string;
       };
 
-      let submittedPhoto = draft.personal.photo;
-      let submittedFormFile = draft.personal.formFile;
       if (photoUploadFileRef.current) {
         setPhotoStatus('Uploading photo...');
-        const uploadedPhoto = await uploadRegistrationFile(photoUploadFileRef.current, 'photo', registration.memberId);
-        submittedPhoto = draft.personal.photo
-          ? {
-            ...draft.personal.photo,
-            fileId: uploadedPhoto.id,
-            storagePath: uploadedPhoto.storage_path,
-            sizeBytes: uploadedPhoto.size_bytes,
-            mimeType: uploadedPhoto.detected_mime_type,
-          }
-          : null;
+        await uploadRegistrationFile(photoUploadFileRef.current, 'photo', registration.memberId);
       }
       if (formUploadFileRef.current) {
         setFormFileStatus('Uploading registration form...');
-        const uploadedForm = await uploadRegistrationFile(formUploadFileRef.current, 'form', registration.memberId);
-        submittedFormFile = draft.personal.formFile
-          ? {
-            ...draft.personal.formFile,
-            fileId: uploadedForm.id,
-            storagePath: uploadedForm.storage_path,
-            sizeBytes: uploadedForm.size_bytes,
-            mimeType: uploadedForm.detected_mime_type,
-          }
-          : null;
+        await uploadRegistrationFile(formUploadFileRef.current, 'form', registration.memberId);
       }
-
-      const submittedAt = new Date().toISOString();
-      const created: MemberRecord = {
-        id: registration.memberId,
-        referenceCode: registration.referenceCode,
-        documentNumber: '',
-        membershipType: '',
-        status: 'Inactive',
-        account: draft.account,
-        personal: {
-          ...draft.personal,
-          photo: submittedPhoto,
-          formFile: submittedFormFile,
-        },
-        address: draft.address,
-        education: draft.education,
-        spiritual: draft.spiritual,
-        professional: draft.professional,
-        gubae: draft.gubae,
-        consentAcceptedAt: submittedAt,
-        submittedAt,
-        updatedAt: submittedAt,
-        customOptions: [],
-      };
-      memberRepository.clearDraft();
+      const created = await memberRepository.getMember(registration.memberId);
+      if (!created) throw new Error('The saved member could not be reloaded from the database.');
       setSubmittedRecord(created);
-      setLastSavedLabel('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       submitLockRef.current = false;
@@ -475,7 +409,6 @@ export function RegistrationWizard() {
   };
 
   const handleClearMyData = () => {
-    memberRepository.clearDraft();
     setDraft(createEmptyDraft());
     setErrors({});
     setReviewStepErrors({});
@@ -486,7 +419,6 @@ export function RegistrationWizard() {
     photoUploadFileRef.current = null;
     formUploadFileRef.current = null;
     setSubmitError('');
-    setLastSavedLabel('መረጃው ጠፍቷል / Cleared');
     setConfirmClearOpen(false);
   };
 
@@ -503,7 +435,6 @@ export function RegistrationWizard() {
     photoUploadFileRef.current = null;
     formUploadFileRef.current = null;
     setSubmitError('');
-    setLastSavedLabel('');
   };
 
   const clearErrorKey = (key: string) => {
@@ -595,7 +526,7 @@ export function RegistrationWizard() {
         {confirmClearOpen && (
           <div
             role="alertdialog"
-            aria-label="Confirm clear local draft"
+            aria-label="Confirm clear registration fields"
             className="mb-5 flex flex-col justify-between gap-3 rounded-lg border border-danger/40 bg-danger-tint p-4 sm:flex-row sm:items-center"
           >
             <div className="text-sm text-ink">
@@ -603,7 +534,7 @@ export function RegistrationWizard() {
                 ያስገቡትን ረቂቅ መረጃ ሁሉ ማጥፋት ይፈልጋሉ?
               </p>
               <p className="text-xs text-ink-muted">
-                Clear all saved draft fields from this device? This cannot be undone.
+                Clear the registration fields currently on this page? This cannot be undone.
               </p>
             </div>
             <div className="flex flex-wrap shrink-0 items-center gap-2">
@@ -660,7 +591,7 @@ export function RegistrationWizard() {
           {/* Stepper navigation strip (compact scroll on phones, zero page overflow) */}
           <nav
             aria-label="Registration steps"
-            className="mt-3 flex gap-1.5 overflow-x-auto pb-1"
+            className="mt-3 flex justify-center gap-1.5 overflow-x-auto pb-1 sm:justify-start"
           >
             {WIZARD_STEPS.map((step) => {
               const isCurrent = step.number === currentStep;
@@ -800,7 +731,6 @@ export function RegistrationWizard() {
                   labelAm="ስልክ ቁጥር"
                   labelEn="Phone Number"
                   required
-                  hint="09XXXXXXXX / 07XXXXXXXX (10 digits) or +2519XXXXXXXX / +2517XXXXXXXX"
                   error={errors.phone}
                 >
                   <input
@@ -811,7 +741,7 @@ export function RegistrationWizard() {
                     maxLength={13}
                     value={draft.account.phone}
                     aria-invalid={Boolean(errors.phone)}
-                    aria-describedby={errors.phone ? 'account-phone-error' : 'account-phone-hint'}
+                    aria-describedby={errors.phone ? 'account-phone-error' : undefined}
                     onChange={(e) => {
                       const nextPhone = sanitizePhoneTyping(e.target.value);
                       updateDraft((prev) => ({
@@ -838,7 +768,7 @@ export function RegistrationWizard() {
                   <label className="relative mt-3 flex h-32 w-32 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-gold bg-parchment/50 text-ink-muted transition-colors hover:bg-gold-soft/30 focus-within:ring-2 focus-within:ring-gold">
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      accept="image/*"
                       capture="environment"
                       aria-label="የግል ፎቶ / Personal photo"
                       onChange={(e) => {
@@ -865,7 +795,7 @@ export function RegistrationWizard() {
                   </label>
 
                   <p className="mt-2.5 text-xs text-ink-muted">
-                    JPEG/PNG/WebP ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload. iPhone HEIC is not supported; choose JPG/PNG.
+                    Common raster formats ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload. HEIC works when your browser can decode it.
                   </p>
                   {draft.personal.photo && (
                     <div className="mt-2">
@@ -1168,6 +1098,31 @@ export function RegistrationWizard() {
                         <option key={opt} value={opt}>
                           {opt}
                         </option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField
+                    id="membership-type"
+                    labelAm="የአባልነት አይነት"
+                    labelEn="Membership Type"
+                    required
+                    error={errors.membershipType}
+                    fullWidth
+                  >
+                    <select
+                      id="membership-type"
+                      value={draft.membershipType}
+                      aria-invalid={Boolean(errors.membershipType)}
+                      onChange={(e) => {
+                        updateDraft((prev) => ({ ...prev, membershipType: e.target.value }));
+                        clearErrorKey('membershipType');
+                      }}
+                      className={`${inputBaseClass} ${errors.membershipType ? inputErrorClass : ''}`}
+                    >
+                      <option value="">Select a membership type</option>
+                      {REFERENCE_OPTIONS.membershipType.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
                       ))}
                     </select>
                   </FormField>

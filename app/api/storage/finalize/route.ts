@@ -4,6 +4,7 @@ import { getStaffContext } from '@/lib/authz';
 import { isSameOriginRequest } from '@/lib/auth/server';
 import { withUserTransaction } from '@/lib/db/server';
 import { processUpload, type UploadKind } from '@/lib/server/file-validation';
+import { createMemberUploadNames } from '@/lib/server/member-file-name';
 import { deleteObject, downloadObject, STORAGE_BUCKETS, uploadObject } from '@/lib/storage/server';
 
 export const dynamic = 'force-dynamic';
@@ -60,8 +61,12 @@ export async function POST(request: Request) {
         }
         return { file: row, idempotent: true, usedBytes: 0 };
       }
-      const member = await client.query(`select id from public.members where id = $1 and deleted_at is null`, [body.memberId]);
+      const member = await client.query<{ first_name: string; father_name: string; grandfather_name: string }>(
+        `select first_name, father_name, grandfather_name from public.members where id = $1 and deleted_at is null`,
+        [body.memberId],
+      );
       if (!member.rowCount) throw new Error('Member not found.');
+      const memberName = `${member.rows[0].first_name} ${member.rows[0].father_name} ${member.rows[0].grandfather_name}`;
       const current = await client.query<{
         id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string;
       }>(
@@ -71,9 +76,9 @@ export async function POST(request: Request) {
         [body.memberId, body.kind],
       );
       if (current.rowCount) {
-        return { file: current.rows[0], idempotent: true, usedBytes: 0 };
+        return { file: current.rows[0], idempotent: true, usedBytes: 0, memberName };
       }
-      return { file: null, idempotent: false, usedBytes: 0 };
+      return { file: null, idempotent: false, usedBytes: 0, memberName };
     });
 
     if (result.idempotent) {
@@ -83,39 +88,61 @@ export async function POST(request: Request) {
 
     const input = await downloadObject(bucket, validatedStagingPath);
     const processed = await processUpload(body.kind, input);
-    finalPath = `members/${body.memberId}/${crypto.randomUUID()}.${processed.extension}`;
+    if (!result.memberName) throw new Error('Member name could not be loaded.');
+    const names = createMemberUploadNames(result.memberName, body.kind, processed.extension, crypto.randomUUID());
+    finalPath = `members/${body.memberId}/${names.storageFileName}`;
     await uploadObject(bucket, finalPath, processed.buffer, processed.mimeType);
     const sha256 = createHash('sha256').update(processed.buffer).digest('hex');
 
     const file = await withUserTransaction(staff.userId, async (client) => {
-      let inserted;
-      try {
-        inserted = await client.query<{
-          id: string; storage_path: string; size_bytes: number; detected_mime_type: string;
+      const currentMember = await client.query<{
+        first_name: string;
+        father_name: string;
+        grandfather_name: string;
+      }>(
+        `select first_name, father_name, grandfather_name
+           from public.members
+          where id = $1 and deleted_at is null`,
+        [body.memberId],
+      );
+      if (!currentMember.rowCount) throw new Error('Member not found.');
+      const currentMemberName = `${currentMember.rows[0].first_name} ${currentMember.rows[0].father_name} ${currentMember.rows[0].grandfather_name}`;
+      if (currentMemberName !== result.memberName) {
+        throw new Error('The member name changed during upload. Please retry the upload.');
+      }
+      const inserted = await client.query<{
+        id: string; storage_path: string; size_bytes: number; detected_mime_type: string;
+      }>(
+        `insert into public.member_files (
+           member_id, upload_id, file_kind, bucket_name, storage_path, original_file_name,
+           detected_mime_type, size_bytes, original_size_bytes, width, height, sha256, validated_at, created_by_user_id
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, timezone('utc', now()), $13)
+         on conflict do nothing
+         returning id, storage_path, size_bytes, detected_mime_type`,
+        [body.memberId, body.uploadId, body.kind, bucket, finalPath, names.displayFileName, processed.mimeType, processed.buffer.byteLength, processed.originalSizeBytes, processed.width, processed.height, sha256, staff.userId],
+      );
+      if (!inserted.rowCount) {
+        const concurrent = await client.query<{
+          id: string;
+          member_id: string;
+          file_kind: UploadKind;
+          bucket_name: string;
+          storage_path: string;
+          size_bytes: number;
+          detected_mime_type: string;
         }>(
-          `insert into public.member_files (
-             member_id, upload_id, file_kind, bucket_name, storage_path, original_file_name,
-             detected_mime_type, size_bytes, original_size_bytes, width, height, sha256, validated_at, created_by_user_id
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, timezone('utc', now()), $13)
-           returning id, storage_path, size_bytes, detected_mime_type`,
-          [body.memberId, body.uploadId, body.kind, bucket, finalPath, String(body.originalFileName ?? 'upload').slice(0, 120), processed.mimeType, processed.buffer.byteLength, processed.originalSizeBytes, processed.width, processed.height, sha256, staff.userId],
+          `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type
+             from public.member_files
+            where upload_id = $1 or (member_id = $2 and file_kind = $3 and deleted_at is null)
+            order by (upload_id = $1) desc
+            limit 1`,
+          [body.uploadId, body.memberId, body.kind],
         );
-      } catch (error) {
-        if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
-          const concurrent = await client.query<{ id: string; member_id: string; file_kind: UploadKind; bucket_name: string; storage_path: string; size_bytes: number; detected_mime_type: string }>(
-            `select id, member_id, file_kind, bucket_name, storage_path, size_bytes, detected_mime_type
-               from public.member_files
-              where upload_id = $1 or (member_id = $2 and file_kind = $3 and deleted_at is null)
-              order by (upload_id = $1) desc
-              limit 1`,
-            [body.uploadId, body.memberId, body.kind],
-          );
-          const row = concurrent.rows[0];
-          if (row && row.member_id === body.memberId && row.file_kind === body.kind && row.bucket_name === bucket) {
-            return { file: row, usedBytes: 0, idempotent: true };
-          }
+        const row = concurrent.rows[0];
+        if (row && row.member_id === body.memberId && row.file_kind === body.kind && row.bucket_name === bucket) {
+          return { file: row, usedBytes: 0, idempotent: true };
         }
-        throw error;
+        throw new Error('The file upload could not be finalized because a conflicting upload exists.');
       }
       await client.query(
         `insert into public.audit_logs (actor_user_id, action, target_table, target_id, changed_fields)

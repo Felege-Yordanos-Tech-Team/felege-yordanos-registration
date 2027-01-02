@@ -10,12 +10,10 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  Clock,
   Download,
   Eye,
   GitMerge,
   LayoutDashboard,
-  Lock,
   LogOut,
   Menu,
   PanelLeft,
@@ -26,12 +24,12 @@ import {
   Search,
   Settings,
   ShieldAlert,
-  UserCheck,
+  Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { buildMembersCsv, downloadCsvFile } from '@/lib/csv';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatEthiopianDate } from '@/lib/ethiopian-calendar';
 import { formatBytes, isSafeImageDataUrl } from '@/lib/media';
 import {
@@ -49,6 +47,7 @@ import type {
   CustomOptionRecord,
   MemberFilter,
   MemberRecord,
+  TrashMemberRecord,
 } from '@/lib/types';
 import { FormField, inputBaseClass } from './FormField';
 import { LogoPlaceholder } from './LogoPlaceholder';
@@ -84,7 +83,7 @@ function ProfileField({ label, value }: { label: string; value: React.ReactNode 
   );
 }
 
-type AdminView = 'dashboard' | 'staff';
+type AdminView = 'dashboard' | 'staff' | 'trash';
 type StaffRole = 'data_entry' | 'super_admin';
 
 interface StaffFormState {
@@ -102,13 +101,87 @@ interface StaffFieldErrors {
   confirmPassword?: string;
 }
 
+interface ConfirmationRequest {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: 'danger' | 'brand';
+  onConfirm: () => void | Promise<void>;
+}
+
+function ConfirmationModal({
+  request,
+  onCancel,
+}: {
+  request: ConfirmationRequest;
+  onCancel: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    confirmRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onCancel]);
+
+  const handleConfirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request.onConfirm();
+      onCancel();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-ink/55 p-4 backdrop-blur-xs"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirmation-modal-title"
+        aria-describedby="confirmation-modal-message"
+        className="w-full max-w-md rounded-2xl border border-parchment-border bg-white p-5 shadow-2xl sm:p-6"
+      >
+        <div className="flex items-start gap-3">
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${request.tone === 'danger' ? 'bg-danger-tint text-danger' : 'bg-brand-tint text-brand'}`}>
+            <AlertCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="confirmation-modal-title" className="text-base font-bold text-ink">{request.title}</h2>
+            <p id="confirmation-modal-message" className="mt-1.5 text-sm leading-6 text-ink-muted">{request.message}</p>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onCancel} disabled={busy} className="min-h-[44px] rounded-md border border-parchment-rule bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-parchment disabled:cursor-not-allowed disabled:opacity-50">
+            Cancel
+          </button>
+          <button ref={confirmRef} type="button" onClick={() => void handleConfirm()} disabled={busy} className={`min-h-[44px] rounded-md px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${request.tone === 'danger' ? 'bg-danger hover:opacity-90' : 'bg-maroon hover:bg-maroon-light'}`}>
+            {busy ? 'Working…' : request.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
-  const [unlocked] = useState(true);
-  const [demoEmail, setDemoEmail] = useState('');
-  const [loginError, setLoginError] = useState('');
 
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [total, setTotal] = useState(0);
+  const [trashMembers, setTrashMembers] = useState<TrashMemberRecord[]>([]);
+  const [trashTotal, setTrashTotal] = useState(0);
   const [stats, setStats] = useState<AdminStats>({
     total: 0,
     active: 0,
@@ -116,6 +189,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     pendingUnverifiedOptions: 0,
     gubaeYes: 0,
     gubaeFamilyTotal: 0,
+    membershipTypeDistribution: [],
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -129,15 +203,20 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [onlyUnverified, setOnlyUnverified] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [trashPage, setTrashPage] = useState(1);
+  const [trashPageSize, setTrashPageSize] = useState(5);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashLoadError, setTrashLoadError] = useState('');
 
   const [selectedMember, setSelectedMember] = useState<MemberRecord | null>(null);
   const [isEditingMember, setIsEditingMember] = useState(false);
   const [memberEditDirty, setMemberEditDirty] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [adminDocNumber, setAdminDocNumber] = useState('');
-  const [adminMembershipType, setAdminMembershipType] = useState('');
   const [adminStatus, setAdminStatus] = useState<'Active' | 'Inactive'>('Inactive');
   const [savingAdmin, setSavingAdmin] = useState(false);
+  const [deletingMember, setDeletingMember] = useState(false);
+  const [trashAction, setTrashAction] = useState<{ id: string; type: 'restore' | 'permanent-delete' } | null>(null);
+  const [confirmation, setConfirmation] = useState<ConfirmationRequest | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [mergeTargetMap, setMergeTargetMap] = useState<Record<string, string>>({});
@@ -157,7 +236,13 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [staffFieldErrors, setStaffFieldErrors] = useState<StaffFieldErrors>({});
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [staffFeedback, setStaffFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<{ fileId: string; url: string } | null>(null);
   const actionLockRef = useRef(false);
+  const refreshGenerationRef = useRef(0);
+  const trashRefreshGenerationRef = useRef(0);
+  const openConfirmation = useCallback((request: ConfirmationRequest) => {
+    setConfirmation(request);
+  }, []);
 
   const cohortYears = useMemo(() => {
     const arr: number[] = [];
@@ -192,7 +277,13 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     ]
   );
 
-  const refreshData = useCallback(async () => {
+  const trashFilter: MemberFilter = useMemo(
+    () => ({ ...currentFilter, page: trashPage, pageSize: trashPageSize }),
+    [currentFilter, trashPage, trashPageSize]
+  );
+
+  const refreshData = useCallback(async (generation = ++refreshGenerationRef.current) => {
+    if (generation !== refreshGenerationRef.current) return;
     setLoading(true);
     setLoadError('');
     try {
@@ -200,23 +291,54 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         memberRepository.listMembers(currentFilter),
         memberRepository.getStats(),
       ]);
+      if (generation !== refreshGenerationRef.current) return;
       setMembers(pageRes.items);
       setTotal(pageRes.total);
       setStats(statsRes);
     } catch {
-      setLoadError('መረጃዎችን መጫን አልተቻለም፣ እባክዎ እንደገና ይሞክሩ / Failed to load records.');
+      if (generation === refreshGenerationRef.current) setLoadError('መረጃዎችን መጫን አልተቻለም፣ እባክዎ እንደገና ይሞክሩ / Failed to load records.');
     } finally {
-      setLoading(false);
+      if (generation === refreshGenerationRef.current) setLoading(false);
     }
   }, [currentFilter]);
 
+  const refreshTrash = useCallback(async (generation = ++trashRefreshGenerationRef.current) => {
+    if (!isSuperAdmin || generation !== trashRefreshGenerationRef.current) return;
+    setTrashLoading(true);
+    setTrashLoadError('');
+    try {
+      const pageRes = await memberRepository.listTrashMembers(trashFilter);
+      if (generation !== trashRefreshGenerationRef.current) return;
+      setTrashMembers(pageRes.items);
+      setTrashTotal(pageRes.total);
+    } catch {
+      if (generation === trashRefreshGenerationRef.current) {
+        setTrashLoadError('Failed to load deleted member records.');
+      }
+    } finally {
+      if (generation === trashRefreshGenerationRef.current) setTrashLoading(false);
+    }
+  }, [isSuperAdmin, trashFilter]);
+
   useEffect(() => {
-    if (!unlocked) return;
+    const generation = ++refreshGenerationRef.current;
     const timer = window.setTimeout(() => {
-      void refreshData();
+      void refreshData(generation);
     }, 150);
-    return () => window.clearTimeout(timer);
-  }, [unlocked, refreshData]);
+    return () => {
+      window.clearTimeout(timer);
+      refreshGenerationRef.current += 1;
+    };
+  }, [refreshData]);
+
+  useEffect(() => {
+    if (activeView !== 'trash' || !isSuperAdmin) return;
+    const generation = ++trashRefreshGenerationRef.current;
+    void refreshTrash(generation);
+    return () => {
+      trashRefreshGenerationRef.current += 1;
+    };
+  }, [activeView, isSuperAdmin, refreshTrash]);
 
   useEffect(() => {
     if (!selectedMember) return;
@@ -225,10 +347,22 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     document.body.classList.add('print-member-open');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-        setSelectedMember(null);
-        setIsEditingMember(false);
-        setMemberEditDirty(false);
+        const close = () => {
+          setSelectedMember(null);
+          setIsEditingMember(false);
+          setMemberEditDirty(false);
+        };
+        if (isEditingMember && memberEditDirty) {
+          openConfirmation({
+            title: 'Discard unsaved changes?',
+            message: 'Your member edits have not been saved. Do you want to discard them?',
+            confirmLabel: 'Discard changes',
+            tone: 'danger',
+            onConfirm: close,
+          });
+          return;
+        }
+        close();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -237,7 +371,24 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       document.body.classList.remove('print-member-open');
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selectedMember, isEditingMember, memberEditDirty]);
+  }, [selectedMember, isEditingMember, memberEditDirty, openConfirmation]);
+
+  useEffect(() => {
+    const fileId = selectedMember?.personal.photo?.fileId;
+    if (!fileId) return;
+    let current = true;
+    void fetch('/api/storage/download-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileId }),
+      cache: 'no-store',
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const result = await response.json() as { url?: string };
+      if (current && typeof result.url === 'string' && result.url.startsWith('https://')) setSelectedPhoto({ fileId, url: result.url });
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [selectedMember?.personal.photo?.fileId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -248,23 +399,50 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setSelectedMember(member);
     setIsEditingMember(false);
     setProfileFeedback(null);
-    setAdminDocNumber(member.documentNumber);
-    setAdminMembershipType(member.membershipType);
     setAdminStatus(member.status);
     setAdminFeedback(null);
   };
 
+  const openProfileForEdit = (member: MemberRecord) => {
+    openProfile(member);
+    setIsEditingMember(true);
+  };
+
   const closeMemberProfile = () => {
-    if (isEditingMember && memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-    setSelectedMember(null);
-    setIsEditingMember(false);
-    setMemberEditDirty(false);
+    const close = () => {
+      setSelectedMember(null);
+      setIsEditingMember(false);
+      setMemberEditDirty(false);
+    };
+    if (isEditingMember && memberEditDirty) {
+      openConfirmation({
+        title: 'Discard unsaved changes?',
+        message: 'Your member edits have not been saved. Do you want to discard them?',
+        confirmLabel: 'Discard changes',
+        tone: 'danger',
+        onConfirm: close,
+      });
+      return;
+    }
+    close();
   };
 
   const cancelMemberEdit = () => {
-    if (memberEditDirty && !window.confirm('Discard unsaved member changes?')) return;
-    setIsEditingMember(false);
-    setMemberEditDirty(false);
+    const cancel = () => {
+      setIsEditingMember(false);
+      setMemberEditDirty(false);
+    };
+    if (memberEditDirty) {
+      openConfirmation({
+        title: 'Discard unsaved changes?',
+        message: 'Your member edits have not been saved. Do you want to discard them?',
+        confirmLabel: 'Discard changes',
+        tone: 'danger',
+        onConfirm: cancel,
+      });
+      return;
+    }
+    cancel();
   };
 
   const handleMemberSaved = (updated: MemberRecord) => {
@@ -278,9 +456,92 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const handleMemberReloaded = (latest: MemberRecord) => {
     setSelectedMember(latest);
     setMemberEditDirty(false);
-    setAdminDocNumber(latest.documentNumber);
-    setAdminMembershipType(latest.membershipType);
     setAdminStatus(latest.status);
+  };
+
+  const moveMemberToTrash = async (target: MemberRecord) => {
+    setDeletingMember(true);
+    try {
+      await memberRepository.deleteMember(target.id);
+      if (selectedMember?.id === target.id) setSelectedMember(null);
+      showToast('Member record moved to Trash.');
+      void refreshData();
+      if (activeView === 'trash') void refreshTrash();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not delete the member record.';
+      if (selectedMember?.id === target.id) {
+        setProfileFeedback({ type: 'err', text: message });
+      } else {
+        setLoadError(message);
+      }
+    } finally {
+      setDeletingMember(false);
+    }
+  };
+
+  const handleDeleteMember = (member?: MemberRecord) => {
+    const target = member ?? selectedMember;
+    if (!isSuperAdmin || !target || deletingMember || (target.id === selectedMember?.id && isEditingMember)) return;
+    openConfirmation({
+      title: 'Move member to Trash?',
+      message: `${target.account.name} ${target.account.fatherName} (${target.referenceCode}) will leave the active member directory. You can restore this record from Trash later.`,
+      confirmLabel: 'Move to Trash',
+      tone: 'danger',
+      onConfirm: () => moveMemberToTrash(target),
+    });
+  };
+
+  const restoreMember = async (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    setTrashAction({ id: member.id, type: 'restore' });
+    setTrashLoadError('');
+    try {
+      await memberRepository.restoreMember(member.id);
+      showToast('Member record restored.');
+      void refreshData();
+      void refreshTrash();
+    } catch (error) {
+      setTrashLoadError(error instanceof Error ? error.message : 'Could not restore the member record.');
+    } finally {
+      setTrashAction(null);
+    }
+  };
+
+  const handleRestoreMember = (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    openConfirmation({
+      title: 'Restore member record?',
+      message: `${member.fullName} will return to the active member directory with all saved Neon data intact.`,
+      confirmLabel: 'Restore member',
+      tone: 'brand',
+      onConfirm: () => restoreMember(member),
+    });
+  };
+
+  const permanentlyDeleteMember = async (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    setTrashAction({ id: member.id, type: 'permanent-delete' });
+    setTrashLoadError('');
+    try {
+      await memberRepository.permanentlyDeleteMember(member.id);
+      showToast('Member record permanently deleted.');
+      void refreshTrash();
+    } catch (error) {
+      setTrashLoadError(error instanceof Error ? error.message : 'Could not permanently delete the member record.');
+    } finally {
+      setTrashAction(null);
+    }
+  };
+
+  const handlePermanentlyDeleteMember = (member: TrashMemberRecord) => {
+    if (!isSuperAdmin || trashAction) return;
+    openConfirmation({
+      title: 'Permanently delete member?',
+      message: `${member.fullName} (${member.referenceCode}) and its saved files will be permanently removed. This action cannot be undone.`,
+      confirmLabel: 'Delete permanently',
+      tone: 'danger',
+      onConfirm: () => permanentlyDeleteMember(member),
+    });
   };
 
   const handleSaveAdminFields = async () => {
@@ -291,9 +552,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     try {
       const updated = await memberRepository.updateAdminFields({
         id: selectedMember.id,
-        expectedUpdatedAt: selectedMember.updatedAt,
-        documentNumber: adminDocNumber,
-        membershipType: adminMembershipType,
+        expectedVersion: selectedMember.version,
         status: adminStatus,
       });
       setSelectedMember(updated);
@@ -363,15 +622,15 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     try {
-      const allFiltered = await memberRepository.listAllForExport({
+      const csv = await memberRepository.exportCsv({
         ...currentFilter,
         page: 1,
-        pageSize: 10000,
       });
-      const csv = buildMembersCsv(allFiltered);
       const dateStamp = new Date().toISOString().slice(0, 10);
       downloadCsvFile(csv, `felege-yordanos-members-${dateStamp}.csv`);
-      showToast(`${allFiltered.length} አባላት ወደ CSV ተልከዋል (UTF-8 BOM & Text Phones)`);
+      showToast(`${Math.max(0, csv.split('\r\n').length - 1)} members exported as CSV.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not export member records.');
     } finally {
       window.setTimeout(() => {
         actionLockRef.current = false;
@@ -391,8 +650,12 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   };
 
   const openAdminView = (view: AdminView) => {
+    if (view === 'trash') {
+      resetFilters();
+      setTrashPage(1);
+    }
     setActiveView(view);
-    if (view === 'staff') setSelectedMember(null);
+    if (view !== 'dashboard') setSelectedMember(null);
     setSidebarOpen(false);
   };
 
@@ -400,6 +663,46 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setStaffForm((current) => ({ ...current, [field]: value }));
     setStaffFieldErrors((current) => ({ ...current, [field]: undefined }));
     setStaffFeedback(null);
+  };
+
+  const createStaffAccount = async (
+    displayName: string,
+    email: string,
+    password: string,
+    role: StaffRole,
+  ) => {
+    setStaffSubmitting(true);
+    setStaffFeedback(null);
+    try {
+      const response = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email,
+          displayName,
+          password,
+          roles: [role],
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.error === 'string' ? data.error : 'Could not add staff account.'
+        );
+      }
+
+      setStaffForm({ displayName: '', email: '', password: '', confirmPassword: '', role: 'data_entry' });
+      setStaffFeedback({ type: 'ok', text: 'Staff account created successfully.' });
+    } catch (error) {
+      setStaffFeedback({
+        type: 'err',
+        text: error instanceof Error ? error.message : 'Could not add staff account.',
+      });
+    } finally {
+      setStaffForm((current) => ({ ...current, password: '', confirmPassword: '' }));
+      setStaffSubmitting(false);
+    }
   };
 
   const handleCreateStaff = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -429,51 +732,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       setStaffFeedback(null);
       return;
     }
-    if (staffForm.role === 'super_admin' && !window.confirm('Create this account with full super-admin access?')) {
+    if (staffForm.role === 'super_admin') {
+      openConfirmation({
+        title: 'Create super-admin account?',
+        message: `${displayName} will receive full administrative access to member records and staff settings.`,
+        confirmLabel: 'Create account',
+        tone: 'brand',
+        onConfirm: () => createStaffAccount(displayName, email, password, staffForm.role),
+      });
       return;
     }
 
-    setStaffSubmitting(true);
-    setStaffFeedback(null);
-    try {
-      const response = await fetch('/api/admin/staff', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          email,
-          displayName,
-          password,
-          roles: [staffForm.role],
-        }),
-      });
-      const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
-      if (!response.ok) {
-        throw new Error(
-          typeof data?.error === 'string' ? data.error : 'Could not add staff account.'
-        );
-      }
-
-      setStaffForm({ displayName: '', email: '', password: '', confirmPassword: '', role: 'data_entry' });
-      setStaffFeedback({ type: 'ok', text: 'Staff account created successfully.' });
-    } catch (error) {
-      setStaffFeedback({
-        type: 'err',
-        text: error instanceof Error ? error.message : 'Could not add staff account.',
-      });
-    } finally {
-      setStaffForm((current) => ({ ...current, password: '', confirmPassword: '' }));
-      setStaffSubmitting(false);
-    }
-  };
-
-  const handleDemoUnlock = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    if (demoEmail.length > FIELD_LIMITS.email) {
-      setLoginError('እባክዎ ኢሜይል ከ160 ፊደላት አያስበልጡ / Email too long.');
-      return;
-    }
+    await createStaffAccount(displayName, email, password, staffForm.role);
   };
 
   const handleSignOut = () => {
@@ -483,74 +753,25 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     });
   };
 
-  /* ---------------- DEMO Login Gate Screen ---------------- */
-  if (!unlocked) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-4 py-10">
-        <div className="w-full max-w-md rounded-lg border border-parchment-rule bg-white p-5 shadow-sm sm:p-8">
-          <div className="flex flex-col items-center text-center">
-            <LogoPlaceholder size="sm" tone="on-light" />
-            <p className="mt-4 text-xs font-bold tracking-wider text-gold-dark">
-              DEMO ONLY — UI PREVIEW
-            </p>
-            <h1 className="mt-1 text-lg font-bold text-maroon">
-              የማሳያ አስተዳዳሪ መግቢያ / Demo Admin Login
-            </h1>
-            <p className="mt-1 text-xs text-ink-muted">
-              {SCHOOL_INFO.shortNameAm}
-            </p>
-          </div>
-
-          <div className="mt-5 rounded-md border border-gold bg-gold-soft/40 p-3.5 text-xs leading-relaxed text-ink">
-            <p className="flex items-start gap-2 font-semibold">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-gold-dark" aria-hidden="true" />
-              <span>ማስታወቂያ / Demo Mode Only</span>
-            </p>
-            <p className="mt-1 text-ink-muted">
-              ይህ መግቢያ ለUI ማሳያ ብቻ ነው፤ ምንም እውነተኛ የይለፍ ቃል ወይም ማረጋገጫ የለውም። እውነተኛ የአባላት መረጃ ከመጠቀም በፊት የአካባቢ PostgreSQL ማረጋገጫ መዋቀር አለበት። MFA ለጊዜው አልተነቃም፤ ዝርዝሩን በ <code>SECURITY.md</code> ይመልከቱ።
-            </p>
-          </div>
-
-          <form onSubmit={handleDemoUnlock} className="mt-5 space-y-4">
-            <FormField
-              id="admin-demo-email"
-              labelAm="የማሳያ ኢሜይል (አማራጭ)"
-              labelEn="Demo Email (optional)"
-              error={loginError}
-            >
-              <input
-                id="admin-demo-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                maxLength={FIELD_LIMITS.email}
-                value={demoEmail}
-                onChange={(e) => setDemoEmail(e.target.value)}
-                placeholder="demo@example.test"
-                className={inputBaseClass}
-              />
-            </FormField>
-
-            <button
-              type="submit"
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-maroon px-4 py-2 text-sm font-semibold text-white hover:bg-maroon-light"
-            >
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>የማሳያ ዳሽቦርድ ክፈት / Open Demo Preview</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const trashTotalPages = Math.max(1, Math.ceil(trashTotal / trashPageSize));
   const safeSelectedPhoto = isSafeImageDataUrl(selectedMember?.personal.photo?.previewDataUrl)
     ? selectedMember!.personal.photo!.previewDataUrl
-    : undefined;
+    : selectedPhoto?.fileId === selectedMember?.personal.photo?.fileId ? selectedPhoto?.url : undefined;
+  const membershipTotal = stats.membershipTypeDistribution.reduce((sum, item) => sum + item.count, 0);
   const activePct = stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
   const inactivePct = stats.total > 0 ? Math.round((stats.inactive / stats.total) * 100) : 0;
   const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
+  const membershipGradient = (() => {
+    if (membershipTotal === 0) return '#E8DEC3 0 100%';
+    let cursor = 0;
+    return stats.membershipTypeDistribution.map((item, index) => {
+      const start = cursor;
+      cursor += (item.count / membershipTotal) * 100;
+      const color = ['#176B62', '#C9A34E', '#7E3F45', '#5C7880', '#A8783A'][index % 5];
+      return `${color} ${start}% ${cursor}%`;
+    }).join(', ');
+  })();
 
   const printSelectedProfile = () => {
     if (isEditingMember) return;
@@ -579,9 +800,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           <title>Member Profile</title>
           ${styles}
           <style>
-            @page { margin: 14mm; }
+            @page { size: A4 portrait; margin: 12mm; }
             html, body { margin: 0; padding: 0; background: #fff; color: #132B27; }
-            body { font-family: Georgia, serif; }
+            body { font-family: Arial, "Noto Sans Ethiopic", sans-serif; }
             .no-print { display: none !important; }
             .print-profile-sheet {
               display: block !important;
@@ -593,6 +814,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               overflow: visible !important;
               border-radius: 0 !important;
               box-shadow: none !important;
+              color: #132B27 !important;
+              font-size: 9.5pt !important;
+              line-height: 1.35 !important;
             }
             .print-profile-content {
               display: block !important;
@@ -600,17 +824,69 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               max-height: none !important;
               overflow: visible !important;
               flex: none !important;
-              padding: 8mm 0 0 !important;
+              padding: 6mm 0 0 !important;
               background: #fff !important;
             }
+            .print-profile-content section {
+              break-inside: avoid;
+              page-break-inside: avoid;
+              margin: 0 0 9px !important;
+              padding: 10px 12px !important;
+              border: 1px solid #D8CBA9 !important;
+              border-radius: 8px !important;
+              background: #fff !important;
+              box-shadow: none !important;
+            }
+            .print-profile-content section > h3 {
+              margin: 0 0 7px !important;
+              color: #185F55 !important;
+              font-size: 10.5pt !important;
+              line-height: 1.25 !important;
+            }
+            .print-profile-content dl {
+              display: grid !important;
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              column-gap: 22px !important;
+              row-gap: 7px !important;
+            }
+            .print-profile-content dt {
+              margin: 0 0 2px !important;
+              color: #64736F !important;
+              font-size: 7.5pt !important;
+              line-height: 1.2 !important;
+            }
+            .print-profile-content dd {
+              margin: 0 !important;
+              color: #132B27 !important;
+              font-size: 9pt !important;
+              line-height: 1.3 !important;
+            }
+            .print-profile-content p,
+            .print-profile-content li {
+              color: #132B27 !important;
+              font-size: 9pt !important;
+              line-height: 1.35 !important;
+            }
+            .print-profile-content ul { margin: 0 !important; padding-left: 16px !important; }
             .print-only.print-profile-brand {
               display: flex !important;
               align-items: center;
-              gap: 12px;
+              justify-content: center;
+              gap: 10px;
+              text-align: center;
               border-bottom: 2px solid #185F55;
-              padding-bottom: 10px;
+              padding-bottom: 9px;
             }
-            .print-profile-content section { break-inside: avoid; page-break-inside: avoid; }
+            .print-profile-brand > div:first-child { width: 42px !important; height: 42px !important; }
+            .print-profile-brand h1 {
+              margin: 0;
+              color: #132B27;
+              font-size: 14pt;
+              line-height: 1.2;
+            }
+            .print-profile-brand p { margin: 2px 0 0; color: #526460; font-size: 8.5pt; line-height: 1.25; }
+            .print-profile-brand .print-profile-member-name { color: #132B27; font-size: 11pt; font-weight: 700; }
+            .print-profile-brand .print-profile-meta { color: #64736F; font-size: 8pt; }
           </style>
         </head>
         <body>${profile.outerHTML}</body>
@@ -636,6 +912,27 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   return (
     <div className="flex min-h-dvh">
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed right-4 top-4 z-[60] flex max-w-sm items-start gap-3 rounded-xl border border-forest/30 bg-white px-4 py-3 text-sm font-medium text-forest shadow-xl ring-1 ring-ink/5 sm:right-6 sm:top-6"
+        >
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-tint">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1 pt-1">{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast('')}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-forest/70 transition-colors hover:bg-forest-tint hover:text-forest"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
@@ -715,6 +1012,23 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               <li>
                 <button
                   type="button"
+                  onClick={() => openAdminView('trash')}
+                  aria-current={activeView === 'trash' ? 'page' : undefined}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    activeView === 'trash'
+                      ? 'bg-white/12 text-white ring-1 ring-white/15'
+                      : 'text-parchment/80 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <Trash2 className="h-4 w-4 shrink-0 text-gold-soft" aria-hidden="true" />
+                  <span>Trash / Deleted Members</span>
+                </button>
+              </li>
+            )}
+            {isSuperAdmin && (
+              <li>
+                <button
+                  type="button"
                   onClick={() => openAdminView('staff')}
                   aria-current={activeView === 'staff' ? 'page' : undefined}
                   className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
@@ -773,7 +1087,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <span className="truncate font-semibold text-ink">
-                {activeView === 'staff' ? 'Staff Accounts' : 'Executive Dashboard'}
+                {activeView === 'staff' ? 'Staff Accounts' : activeView === 'trash' ? 'Trash' : 'Executive Dashboard'}
               </span>
             </div>
 
@@ -950,7 +1264,166 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </section>
           ) : null}
-          <div className={activeView === 'staff' ? 'hidden' : 'space-y-6'}>
+          {activeView === 'trash' && (
+            <section aria-labelledby="trash-heading" className="space-y-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-medium text-gold-dark">Member Directory</p>
+                  <h1 id="trash-heading" className="mt-1 text-2xl font-bold tracking-tight text-ink">
+                    Trash
+                  </h1>
+                  <p className="mt-1 max-w-2xl text-sm text-ink-muted">
+                    Restore deleted member records or permanently remove them.
+                  </p>
+                </div>
+                <div className="w-full sm:max-w-xs">
+                  <label htmlFor="trash-search" className="sr-only">Search deleted members</label>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+                    <input
+                      id="trash-search"
+                      type="search"
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setTrashPage(1);
+                      }}
+                      placeholder="Search deleted members"
+                      className={`${inputBaseClass} pl-9`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {trashLoadError && (
+                <div role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-tint px-4 py-3 text-sm font-medium text-danger">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{trashLoadError}</span>
+                </div>
+              )}
+
+              <section className="overflow-hidden rounded-xl border border-parchment-border bg-surface shadow-xs">
+                <div className="border-b border-parchment-border bg-parchment/40 px-4 py-3 text-xs text-ink-muted">
+                  <span className="font-medium text-ink tabular-nums">
+                    {trashLoading ? 'Loading deleted records…' : `${trashTotal} deleted records`}
+                  </span>
+                </div>
+
+                {trashLoading ? (
+                  <div className="space-y-3 p-4" aria-busy="true">
+                    {[1, 2, 3].map((key) => (
+                      <div key={key} className="space-y-2 border-b border-parchment-border pb-3 last:border-0">
+                        <div className="h-4 w-2/5 rounded bg-parchment-deep" />
+                        <div className="h-3 w-3/5 rounded bg-parchment" />
+                      </div>
+                    ))}
+                  </div>
+                ) : trashMembers.length === 0 ? (
+                  <div className="px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">Trash is empty</p>
+                    <p className="mt-1 text-xs text-ink-muted">No deleted members match the current search.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-parchment-border bg-parchment/60 text-xs font-semibold text-ink-muted">
+                        <tr>
+                          <th className="px-4 py-3">Full Name</th>
+                          <th className="px-4 py-3">Reference</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-parchment-border">
+                        {trashMembers.map((member) => {
+                          const restoring = trashAction?.id === member.id && trashAction.type === 'restore';
+                          const permanentlyDeleting = trashAction?.id === member.id && trashAction.type === 'permanent-delete';
+                          const actionBusy = trashAction?.id === member.id;
+                          return (
+                            <tr key={member.id} className="hover:bg-parchment/40">
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-ink">
+                                  {member.fullName}
+                                </div>
+                                <div className="text-xs text-ink-muted">{member.phone}</div>
+                              </td>
+                              <td className="px-4 py-3 text-xs tabular-nums text-ink">{member.referenceCode}</td>
+                              <td className="px-4 py-3 text-xs text-ink">{member.status}</td>
+                              <td className="px-4 py-3">
+                                <div className="flex justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRestoreMember(member)}
+                                    disabled={Boolean(trashAction)}
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-md border border-forest/40 bg-white px-3 text-forest transition-colors hover:bg-forest-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-label={`Restore ${member.fullName}'s record`}
+                                    title="Restore member"
+                                  >
+                                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                                    <span className="hidden sm:inline">{restoring ? 'Restoring…' : 'Restore'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handlePermanentlyDeleteMember(member)}
+                                    disabled={Boolean(trashAction)}
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-md border border-danger/40 bg-white px-3 text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                    aria-label={`Permanently delete ${member.fullName}'s record`}
+                                    title="Permanently delete member"
+                                  >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    <span className="hidden sm:inline">{permanentlyDeleting ? 'Deleting…' : 'Delete permanently'}</span>
+                                  </button>
+                                  {actionBusy && <span className="sr-only">Action in progress</span>}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {trashTotalPages > 1 && (
+                  <div className="flex flex-col gap-3 border-t border-parchment-border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                    <span className="text-ink-muted tabular-nums">Page {trashPage} of {trashTotalPages}</span>
+                    <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                      <label htmlFor="trash-rows-per-page" className="text-ink-muted">Rows per page</label>
+                      <select
+                        id="trash-rows-per-page"
+                        value={trashPageSize}
+                        onChange={(event) => {
+                          setTrashPageSize(Number(event.target.value));
+                          setTrashPage(1);
+                        }}
+                        className="h-10 rounded-md border border-parchment-rule bg-white px-3 text-sm font-medium text-ink outline-none transition-colors hover:border-maroon focus:border-maroon"
+                      >
+                        {[5, 10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={trashPage <= 1}
+                        onClick={() => setTrashPage((current) => current - 1)}
+                        className="min-h-10 rounded-md border border-parchment-rule bg-white px-3.5 font-medium text-ink transition-colors hover:bg-parchment disabled:cursor-not-allowed disabled:bg-parchment/40 disabled:text-ink-muted"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        disabled={trashPage >= trashTotalPages}
+                        onClick={() => setTrashPage((current) => current + 1)}
+                        className="min-h-10 rounded-md border border-maroon bg-white px-3.5 font-medium text-maroon transition-colors hover:bg-maroon-tint disabled:cursor-not-allowed disabled:border-parchment-rule disabled:bg-parchment/40 disabled:text-ink-muted"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            </section>
+          )}
+
+          <div className={activeView === 'dashboard' ? 'space-y-6' : 'hidden'}>
           {/* Dark Emerald Greeting Banner */}
           <section className="emerald-hero-gradient relative overflow-hidden rounded-2xl px-6 py-7 text-white shadow-md sm:px-8">
             <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -975,16 +1448,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </div>
           </section>
 
-          {toast && (
-            <div
-              role="status"
-              className="flex items-center gap-2 rounded-xl border border-forest/30 bg-forest-tint px-4 py-3 text-sm font-medium text-forest"
-            >
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{toast}</span>
-            </div>
-          )}
-
           {loadError && (
             <div
               role="alert"
@@ -995,9 +1458,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </div>
           )}
 
-          {/* 4-Column Executive KPI Cards */}
+          {/* Executive KPI Cards */}
           <section aria-label="Dashboard analytics" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-ink-muted">Total Members / ጠቅላላ አባላት</p>
@@ -1008,34 +1471,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.total}</p>
                 <div className="mt-3 flex items-center justify-between text-xs text-ink-muted">
                   <span>All registered records</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-parchment-border border-b-2 border-b-brand bg-surface p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Active / የተረጋገጡ</p>
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-forest-tint text-forest">
-                    <UserCheck className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </div>
-                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.active}</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                  <span>{activePct}% verified members</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Pending / በማረጋገጫ ላይ</p>
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gold-soft/75 text-gold-dark">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </div>
-                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.inactive}</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                  <span>{inactivePct}% awaiting review</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </div>
               </div>
@@ -1060,8 +1495,47 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </div>
 
-            {/* 2-Column Analytics Breakdown */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-ink">የአባልነት አይነት / Membership Type</h2>
+                  <p className="text-xs text-ink-muted">Registration breakdown from Neon</p>
+                </div>
+                <span className="text-xs font-semibold text-ink-muted tabular-nums">{membershipTotal} members</span>
+              </div>
+              <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+                <div
+                  className="relative h-40 w-40 shrink-0 rounded-full"
+                  style={{ background: `conic-gradient(${membershipGradient})` }}
+                  role="img"
+                  aria-label="Member distribution by membership type"
+                >
+                  <div className="absolute inset-5 flex items-center justify-center rounded-full bg-surface text-center">
+                    <div>
+                      <p className="text-2xl font-bold text-ink tabular-nums">{membershipTotal}</p>
+                      <p className="text-[11px] text-ink-muted">members</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                  {stats.membershipTypeDistribution.map((item, index) => (
+                    <div key={item.label} className="flex items-center justify-between gap-3 rounded-lg bg-parchment/60 px-3 py-2 text-xs">
+                      <span className="flex min-w-0 items-center gap-2 font-medium text-ink">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: ['#176B62', '#C9A34E', '#7E3F45', '#5C7880', '#A8783A'][index % 5] }} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="font-bold text-ink tabular-nums">{item.count}</span>
+                    </div>
+                  ))}
+                  {stats.membershipTypeDistribution.length === 0 && (
+                    <p className="text-sm text-ink-muted">No registrations yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Legacy analytics retained for compatibility; membership chart above is the dashboard view. */}
+            <div className="hidden grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -1230,7 +1704,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   <thead className="border-b border-parchment-border bg-parchment/60 text-xs font-semibold text-ink-muted">
                     <tr>
                       <th className="w-12 px-4 py-3">#</th>
-                      <th className="px-4 py-3">ኮድ / ዶክ. ቁጥር</th>
                       <th className="px-4 py-3">ሙሉ ስም / Full Name</th>
                       <th className="px-4 py-3">ስልክ / Phone</th>
                       <th className="px-4 py-3">ምዝገባ ዓ.ም.</th>
@@ -1248,10 +1721,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                         <tr key={m.id} className="hover:bg-parchment/40">
                           <td className="px-4 py-3 text-xs font-semibold text-ink-muted tabular-nums">
                             {rowNumber}
-                          </td>
-                          <td className="px-4 py-3 tabular-nums">
-                            <div className="font-semibold text-ink">{m.documentNumber || '—'}</div>
-                            <div className="text-xs text-ink-muted">{m.referenceCode}</div>
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-ink">
@@ -1279,11 +1748,34 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                             <button
                               type="button"
                               onClick={() => openProfile(m)}
-                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-maroon px-3.5 py-2 text-xs font-semibold text-maroon hover:bg-maroon-tint"
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink transition-colors hover:border-maroon hover:bg-maroon-tint hover:text-maroon [&>span]:sr-only"
+                              aria-label={`View ${m.account.name}'s profile`}
+                              title="View profile"
                             >
                               <Eye className="h-4 w-4" aria-hidden="true" />
                               <span>መዝገብ / View</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => openProfileForEdit(m)}
+                              className="ml-2 inline-flex h-11 w-11 items-center justify-center rounded-md border border-maroon bg-maroon text-white transition-colors hover:bg-maroon-light"
+                              aria-label={`Edit ${m.account.name}'s profile`}
+                              title="Edit profile"
+                            >
+                              <Pencil className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            {isSuperAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteMember(m)}
+                                disabled={deletingMember}
+                                className="ml-2 inline-flex h-11 w-11 items-center justify-center rounded-md border border-danger/40 bg-white text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                                aria-label={`Move ${m.account.name}'s record to Trash`}
+                                title="Move to Trash"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1306,7 +1798,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                             {m.account.name} {m.account.fatherName} {m.personal.grandfatherName}
                           </p>
                           <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                            {m.documentNumber || m.referenceCode} · {m.account.phone}
+                            {m.referenceCode} · {m.account.phone}
                           </p>
                         </div>
                         <span
@@ -1326,14 +1818,39 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                           </span>
                         )}
                       </p>
-                      <button
+                      <div className="flex gap-2">
+                        <button
                         type="button"
                         onClick={() => openProfile(m)}
-                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-maroon px-3 text-sm font-semibold text-maroon hover:bg-maroon-tint"
+                        className="flex h-11 flex-1 items-center justify-center rounded-md border border-parchment-rule bg-white text-ink transition-colors hover:border-maroon hover:bg-maroon-tint hover:text-maroon [&>span]:sr-only"
+                        aria-label={`View ${m.account.name}'s profile`}
+                        title="View profile"
                       >
                         <Eye className="h-4 w-4" aria-hidden="true" />
                         <span>መዝገብ ክፈት / View Profile</span>
                       </button>
+                        <button
+                        type="button"
+                        onClick={() => openProfileForEdit(m)}
+                        className="h-11 flex-1 rounded-md border border-maroon bg-maroon text-white transition-colors hover:bg-maroon-light"
+                        aria-label={`Edit ${m.account.name}'s profile`}
+                        title="Edit profile"
+                      >
+                        <Pencil className="mx-auto h-4 w-4" aria-hidden="true" />
+                        </button>
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteMember(m)}
+                            disabled={deletingMember}
+                            className="h-11 w-11 rounded-md border border-danger/40 bg-white text-danger transition-colors hover:bg-danger-tint disabled:cursor-not-allowed disabled:opacity-50"
+                            aria-label={`Move ${m.account.name}'s record to Trash`}
+                            title="Move to Trash"
+                          >
+                            <Trash2 className="mx-auto h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -1408,7 +1925,11 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               <LogoPlaceholder size="sm" tone="on-light" />
               <div>
                 <h1>ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት</h1>
-                <p>Member Profile</p>
+                <p className="print-profile-member-name">
+                  {selectedMember.account.name} {selectedMember.account.fatherName}{' '}
+                  {selectedMember.personal.grandfatherName}
+                </p>
+                <p className="print-profile-meta">{selectedMember.referenceCode} · Member Profile</p>
               </div>
             </div>
             <div className="no-print flex shrink-0 items-center justify-between gap-4 border-b border-parchment-border bg-white px-5 py-4 sm:px-6">
@@ -1424,7 +1945,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-muted tabular-nums">
                       {selectedMember.referenceCode}
-                      {selectedMember.isSampleData && ' · Sample Placeholder'}
                     </p>
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${selectedMember.status === 'Active' ? 'bg-forest-tint text-forest' : 'bg-gold-soft text-gold-dark'}`}>
                       {selectedMember.status}
@@ -1437,6 +1957,18 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteMember()}
+                    disabled={deletingMember || isEditingMember}
+                    className="flex h-11 w-11 items-center justify-center rounded-md border border-danger/40 bg-white text-danger hover:bg-danger-tint disabled:opacity-50"
+                    aria-label={deletingMember ? 'Deleting member' : 'Delete member'}
+                    title={deletingMember ? 'Deleting member' : 'Delete member'}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1448,11 +1980,13 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     }
                     setProfileFeedback(null);
                   }}
-                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-md border transition-colors [&>span]:sr-only ${
                     isEditingMember
                       ? 'border-parchment-rule bg-white text-ink hover:bg-parchment'
                       : 'border-maroon bg-maroon text-white hover:bg-maroon-light'
                   }`}
+                  aria-label={isEditingMember ? 'Cancel editing' : 'Edit profile'}
+                  title={isEditingMember ? 'Cancel editing' : 'Edit profile'}
                 >
                   {isEditingMember ? <X className="h-4 w-4" aria-hidden="true" /> : <Pencil className="h-4 w-4" aria-hidden="true" />}
                   <span>{isEditingMember ? 'Cancel' : 'Edit'}</span>
@@ -1503,43 +2037,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   የአስተዳዳሪ ብቻ መረጃዎች / Admin-Only Fields
                 </h3>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <FormField
-                    id="admin-doc-number"
-                    labelAm="የዶክመንት ቁጥር"
-                    labelEn="Doc No."
-                  >
-                    <input
-                      id="admin-doc-number"
-                      type="text"
-                      maxLength={FIELD_LIMITS.documentNumber}
-                      value={adminDocNumber}
-                      onChange={(e) => setAdminDocNumber(e.target.value)}
-                      placeholder="DOC-XXXX"
-                      className={`${inputBaseClass} tabular-nums`}
-                    />
-                  </FormField>
-
-                  <FormField
-                    id="admin-membership-type"
-                    labelAm="የአባልነት አይነት"
-                    labelEn="Type"
-                  >
-                    <select
-                      id="admin-membership-type"
-                      value={adminMembershipType}
-                      onChange={(e) => setAdminMembershipType(e.target.value)}
-                      className={inputBaseClass}
-                    >
-                      <option value="">አንድን ይምረጡ</option>
-                      {REFERENCE_OPTIONS.membershipType.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-
+                <div className="grid grid-cols-1 gap-4">
                   <FormField id="admin-status" labelAm="ሁኔታ" labelEn="Status">
                     <select
                       id="admin-status"
@@ -1589,8 +2087,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <section className="no-print order-last space-y-3 rounded-xl border border-parchment-border bg-parchment/40 p-5">
                   <h3 className="text-sm font-bold text-ink">Admin-Only Fields</h3>
                   <p className="text-xs text-ink-muted">These fields are visible but can only be changed by a super admin.</p>
-                  <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                    <ProfileField label="Doc No." value={selectedMember.documentNumber} />
+                  <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <ProfileField label="Membership type" value={selectedMember.membershipType} />
                     <ProfileField label="Status" value={selectedMember.status} />
                   </dl>
@@ -1605,9 +2102,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     <p>
                       {selectedMember.personal.formFile.fileName} (
                       {formatBytes(selectedMember.personal.formFile.sizeBytes)})
-                    </p>
-                    <p className="mt-0.5 text-[11px] opacity-80 break-all">
-                      Storage path: {selectedMember.personal.formFile.storagePath}
                     </p>
                   </div>
                 </section>
@@ -1771,6 +2265,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </div>
           </div>
         </div>
+      )}
+      {confirmation && (
+        <ConfirmationModal request={confirmation} onCancel={() => setConfirmation(null)} />
       )}
       </div>
     </div>

@@ -121,7 +121,8 @@
 
 @media print {
   @page {
-    margin: 14mm;
+    size: A4 portrait;
+    margin: 12mm;
   }
 
   .no-print {
@@ -156,6 +157,10 @@
     overflow: visible !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    color: #132B27 !important;
+    font-family: Arial, "Noto Sans Ethiopic", sans-serif !important;
+    font-size: 9.5pt !important;
+    line-height: 1.35 !important;
   }
 
   .print-profile-content {
@@ -163,33 +168,104 @@
     flex: none !important;
     height: auto !important;
     overflow: visible !important;
-    padding: 8mm 0 0 !important;
+    padding: 6mm 0 0 !important;
+    background: #FFFFFF !important;
   }
 
   .print-profile-content section {
     break-inside: avoid;
     page-break-inside: avoid;
+    margin: 0 0 9px !important;
+    padding: 10px 12px !important;
+    border: 1px solid #D8CBA9 !important;
+    border-radius: 8px !important;
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+  }
+
+  .print-profile-content section > h3 {
+    margin: 0 0 7px !important;
+    color: #185F55 !important;
+    font-size: 10.5pt !important;
+    line-height: 1.25 !important;
+  }
+
+  .print-profile-content dl {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: 22px !important;
+    row-gap: 7px !important;
+  }
+
+  .print-profile-content dt {
+    margin: 0 0 2px !important;
+    color: #64736F !important;
+    font-size: 7.5pt !important;
+    line-height: 1.2 !important;
+  }
+
+  .print-profile-content dd {
+    margin: 0 !important;
+    color: #132B27 !important;
+    font-size: 9pt !important;
+    line-height: 1.3 !important;
+  }
+
+  .print-profile-content p,
+  .print-profile-content li {
+    color: #132B27 !important;
+    font-size: 9pt !important;
+    line-height: 1.35 !important;
+  }
+
+  .print-profile-content ul {
+    margin: 0 !important;
+    padding-left: 16px !important;
   }
 
   .print-only.print-profile-brand {
     display: flex !important;
     align-items: center;
-    gap: 12px;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
     border-bottom: 2px solid #185F55;
-    padding-bottom: 10px;
+    padding-bottom: 9px;
+  }
+
+  .print-profile-brand > div:first-child {
+    width: 42px !important;
+    height: 42px !important;
+  }
+
+  .print-profile-brand > div:last-child {
+    min-width: 0;
   }
 
   .print-profile-brand h1 {
     margin: 0;
     color: #132B27;
-    font-size: 18px;
+    font-size: 14pt;
+    line-height: 1.2;
     font-weight: 700;
   }
 
   .print-profile-brand p {
     margin: 2px 0 0;
     color: #526460;
-    font-size: 11px;
+    font-size: 8.5pt;
+    line-height: 1.25;
+  }
+
+  .print-profile-brand .print-profile-member-name {
+    color: #132B27;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .print-profile-brand .print-profile-meta {
+    color: #64736F;
+    font-size: 8pt;
   }
 
   body {

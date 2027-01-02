@@ -1,19 +1,20 @@
 import { ethiopianToIsoGregorian } from '@/lib/ethiopian-calendar';
 import type { EthiopianDate, RegistrationDraft } from '@/lib/types';
 
-function datePayload(prefix: string, value: EthiopianDate | null): Record<string, number | string> {
+function datePayload(prefix: string, value: EthiopianDate | null, ecSegment = ''): Record<string, number | string> {
+  const sep = ecSegment ? `${ecSegment}_` : '';
   if (!value) {
     return {
-      [`${prefix}_year`]: '',
-      [`${prefix}_month`]: '',
-      [`${prefix}_day`]: '',
+      [`${prefix}_${sep}year`]: '',
+      [`${prefix}_${sep}month`]: '',
+      [`${prefix}_${sep}day`]: '',
       [`${prefix}_date_gregorian`]: '',
     };
   }
   return {
-    [`${prefix}_year`]: value.year,
-    [`${prefix}_month`]: value.month,
-    [`${prefix}_day`]: value.day,
+    [`${prefix}_${sep}year`]: value.year,
+    [`${prefix}_${sep}month`]: value.month,
+    [`${prefix}_${sep}day`]: value.day,
     [`${prefix}_date_gregorian`]: ethiopianToIsoGregorian(value),
   };
 }
@@ -55,7 +56,7 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
   }
 
   const contacts = [
-    draft.personal.confessorName || draft.personal.confessorPhone
+    draft.personal.confessorPhone.trim()
       ? {
         contact_type: 'confessor',
         name: draft.personal.confessorName,
@@ -64,7 +65,7 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
         sort_order: 0,
       }
       : null,
-    draft.personal.emergencyName || draft.personal.emergencyPhone
+    draft.personal.emergencyPhone.trim()
       ? {
         contact_type: 'emergency',
         name: draft.personal.emergencyName,
@@ -73,28 +74,31 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
         sort_order: 0,
       }
       : null,
-    ...draft.gubae.formerContacts.map((contact, index) => ({
-      contact_type: 'gubae_former_member',
-      name: contact.name,
-      relationship: 'Former Gubae member',
-      phone: contact.phone,
-      sort_order: index,
-    })),
+    ...draft.gubae.formerContacts
+      .filter((contact) => Boolean(contact.phone.trim()))
+      .map((contact, index) => ({
+        contact_type: 'gubae_former_member',
+        name: contact.name,
+        relationship: 'Former Gubae member',
+        phone: contact.phone,
+        sort_order: index,
+      })),
   ].filter(Boolean);
 
   return {
     submission_id: draft.id,
     first_name: draft.account.name,
     father_name: draft.account.fatherName,
+    membership_type: draft.membershipType,
     email: draft.account.email,
     phone: draft.account.phone,
     grandfather_name: draft.personal.grandfatherName,
     rank: draft.personal.rank,
     mother_full_name: draft.personal.motherFullName,
-    ...datePayload('birth', draft.personal.birthDate),
+    ...datePayload('birth', draft.personal.birthDate, 'ec'),
     baptism_name: draft.personal.baptismName,
     baptism_church: draft.personal.baptismChurch,
-    ...datePayload('registration', draft.personal.registrationDate),
+    ...datePayload('registration', draft.personal.registrationDate, 'ec'),
     gender: draft.personal.gender,
     marital_status: draft.personal.maritalStatus,
     registration_type: draft.personal.registrationType,
@@ -115,7 +119,7 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
       field_unverified: entry.fieldUnverified,
       institution: entry.institution,
       institution_unverified: entry.institutionUnverified,
-      ...entryDates(entry.startDate, entry.endDate),
+      ...entryDates(entry.startDate, entry.tillPresent ? null : entry.endDate),
       sort_order: index,
       till_present: entry.tillPresent,
     })),
@@ -134,7 +138,7 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
       employer: entry.employer,
       role: entry.role,
       work_location: entry.workLocation,
-      ...entryDates(entry.startDate, entry.endDate),
+      ...entryDates(entry.startDate, entry.currentlyWorking ? null : entry.endDate),
       currently_working: entry.currentlyWorking,
       sort_order: index,
     })),

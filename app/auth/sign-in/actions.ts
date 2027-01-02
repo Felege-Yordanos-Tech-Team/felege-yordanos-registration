@@ -3,13 +3,30 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { consumeLoginRateLimit } from '@/lib/db/server';
-import { authenticate, createSession, isValidEmail, loginRateLimitKeys, normalizeEmail, safeNextPath, setSessionCookie } from '@/lib/auth/server';
+import {
+  authenticate,
+  createSession,
+  getBoundedFormValue,
+  isBoundedPassword,
+  isValidEmail,
+  loginRateLimitKeys,
+  MAX_EMAIL_BYTES,
+  MAX_NEXT_PATH_BYTES,
+  MAX_PASSWORD_BYTES,
+  normalizeEmail,
+  safeNextPath,
+  setSessionCookie,
+} from '@/lib/auth/server';
 
 export async function signIn(formData: FormData): Promise<void> {
-  const email = normalizeEmail(String(formData.get('email') ?? ''));
-  const password = String(formData.get('password') ?? '');
-  const safeNext = safeNextPath(String(formData.get('next') ?? '/admin'));
-  if (!isValidEmail(email)) redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`);
+  const emailValue = getBoundedFormValue(formData, 'email', MAX_EMAIL_BYTES);
+  const password = getBoundedFormValue(formData, 'password', MAX_PASSWORD_BYTES);
+  const nextValue = getBoundedFormValue(formData, 'next', MAX_NEXT_PATH_BYTES);
+  const email = normalizeEmail(emailValue ?? '');
+  const safeNext = safeNextPath(nextValue ?? '/admin');
+  if (emailValue === null || password === null || !isValidEmail(email) || !isBoundedPassword(password)) {
+    redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`);
+  }
   const rateLimitSecret = process.env.RATE_LIMIT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : 'local-development-rate-limit-secret');
   if (!rateLimitSecret) redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`);
   const requestHeaders = await headers();
@@ -32,4 +49,3 @@ export async function signIn(formData: FormData): Promise<void> {
   } catch { redirect(`/auth/sign-in?error=sign-in&next=${encodeURIComponent(safeNext)}`); }
   redirect(safeNext);
 }
-
