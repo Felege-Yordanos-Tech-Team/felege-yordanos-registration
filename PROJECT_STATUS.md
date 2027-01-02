@@ -1,5 +1,21 @@
 # Project Status
 
+## Current task: polished member profile printing
+
+Improved the member profile print output with a dedicated A4 print layout. The document now has a clear school/member identity header, readable print typography, consistent section cards, compact spacing, and a stable two-column detail layout. The same print rules are applied to both the browser print stylesheet and the separate print window opened by the Print action.
+
+### Changed files
+
+- `components/AdminConsole.tsx` adds the member name/reference to the print header and mirrors the print-specific stylesheet in the print window.
+- `app/globals.css` adds the polished A4 print layout and print typography.
+
+### Verification
+
+- `git diff --check`: passed.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/AdminConsole.tsx`: passed with the existing `@next/next/no-img-element` warning.
+- `pnpm build`: passed with Next.js 16.5.3 / webpack after the sandbox-only `spawn EPERM` retry with elevated permissions.
+
 ## Current task: icon-based member actions
 
 Updated the member directory actions to use compact eye and pencil icons. The eye opens a member profile, and the pencil opens that profile directly in edit mode. Desktop rows, mobile cards, and the profile header use accessible labels and hover titles while preserving the existing interaction behavior.

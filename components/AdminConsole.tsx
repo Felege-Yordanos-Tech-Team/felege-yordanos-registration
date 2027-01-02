@@ -584,9 +584,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           <title>Member Profile</title>
           ${styles}
           <style>
-            @page { margin: 14mm; }
+            @page { size: A4 portrait; margin: 12mm; }
             html, body { margin: 0; padding: 0; background: #fff; color: #132B27; }
-            body { font-family: Georgia, serif; }
+            body { font-family: Arial, "Noto Sans Ethiopic", sans-serif; }
             .no-print { display: none !important; }
             .print-profile-sheet {
               display: block !important;
@@ -598,6 +598,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               overflow: visible !important;
               border-radius: 0 !important;
               box-shadow: none !important;
+              color: #132B27 !important;
+              font-size: 9.5pt !important;
+              line-height: 1.35 !important;
             }
             .print-profile-content {
               display: block !important;
@@ -605,17 +608,67 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               max-height: none !important;
               overflow: visible !important;
               flex: none !important;
-              padding: 8mm 0 0 !important;
+              padding: 6mm 0 0 !important;
               background: #fff !important;
             }
+            .print-profile-content section {
+              break-inside: avoid;
+              page-break-inside: avoid;
+              margin: 0 0 9px !important;
+              padding: 10px 12px !important;
+              border: 1px solid #D8CBA9 !important;
+              border-radius: 8px !important;
+              background: #fff !important;
+              box-shadow: none !important;
+            }
+            .print-profile-content section > h3 {
+              margin: 0 0 7px !important;
+              color: #185F55 !important;
+              font-size: 10.5pt !important;
+              line-height: 1.25 !important;
+            }
+            .print-profile-content dl {
+              display: grid !important;
+              grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+              column-gap: 22px !important;
+              row-gap: 7px !important;
+            }
+            .print-profile-content dt {
+              margin: 0 0 2px !important;
+              color: #64736F !important;
+              font-size: 7.5pt !important;
+              line-height: 1.2 !important;
+            }
+            .print-profile-content dd {
+              margin: 0 !important;
+              color: #132B27 !important;
+              font-size: 9pt !important;
+              line-height: 1.3 !important;
+            }
+            .print-profile-content p,
+            .print-profile-content li {
+              color: #132B27 !important;
+              font-size: 9pt !important;
+              line-height: 1.35 !important;
+            }
+            .print-profile-content ul { margin: 0 !important; padding-left: 16px !important; }
             .print-only.print-profile-brand {
               display: flex !important;
               align-items: center;
-              gap: 12px;
+              gap: 10px;
               border-bottom: 2px solid #185F55;
-              padding-bottom: 10px;
+              padding-bottom: 9px;
             }
-            .print-profile-content section { break-inside: avoid; page-break-inside: avoid; }
+            .print-profile-brand > div:first-child { width: 42px !important; height: 42px !important; }
+            .print-profile-brand h1 {
+              margin: 0;
+              color: #132B27;
+              font-size: 14pt;
+              line-height: 1.2;
+            }
+            .print-profile-brand p { margin: 2px 0 0; color: #526460; font-size: 8.5pt; line-height: 1.25; }
+            .print-profile-brand .print-profile-member-name { color: #132B27; font-size: 11pt; font-weight: 700; }
+            .print-profile-brand .print-profile-meta { color: #64736F; font-size: 8pt; }
           </style>
         </head>
         <body>${profile.outerHTML}</body>
@@ -1437,7 +1490,11 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               <LogoPlaceholder size="sm" tone="on-light" />
               <div>
                 <h1>ፈለገ ዮርዳኖስ ሰንበት ትምህርት ቤት</h1>
-                <p>Member Profile</p>
+                <p className="print-profile-member-name">
+                  {selectedMember.account.name} {selectedMember.account.fatherName}{' '}
+                  {selectedMember.personal.grandfatherName}
+                </p>
+                <p className="print-profile-meta">{selectedMember.referenceCode} · Member Profile</p>
               </div>
             </div>
             <div className="no-print flex shrink-0 items-center justify-between gap-4 border-b border-parchment-border bg-white px-5 py-4 sm:px-6">
