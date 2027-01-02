@@ -1,5 +1,36 @@
 # Project Status
 
+## Current task: fresh production foundation and admin bootstrap
+
+Created a fresh Neon PostgreSQL 18 project in `aws-us-east-2`, applied migrations `001` through `012`, configured a restricted runtime login, provisioned private `member-photos` and `member-forms` buckets, and bootstrapped the initial super-admin through the existing CLI using environment-provided credentials. Created and linked the Vercel `bolefyportal` project to `Hossiy21/felege-yordanos-registration` with `main` as the production branch and Node.js 22.x. Production environment variables are stored in Vercel; secret values are not tracked.
+
+### Changed files
+
+- `app/api/auth/[...path]/route.ts`, `app/auth/sign-in/actions.ts`, and `lib/auth/server.ts` bound login body and credential sizes before parsing and scrypt work.
+- `scripts/db/bootstrap-admin.mjs`, `scripts/db/reset-admin.mjs`, `scripts/db/migrate.mjs`, and `scripts/db/load-env.mjs` keep passwords out of command arguments, resolve local env from the repository root, and require verified Neon TLS for remote owner connections.
+- `components/EthiopianDatePicker.tsx` aligns one memo dependency with React Compiler inference so the repository-wide lint check completes.
+- `README.md`, `SECURITY.md`, and `docs/neon-migration.md` document the environment-only bootstrap path.
+
+### Verification
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- Focused ESLint for auth and DB scripts: passed.
+- `node --check` for bootstrap, reset, migration, and env-loader scripts: passed.
+- `git diff --check`: passed.
+- `pnpm build`: passed after the final script and lint corrections.
+- `pnpm lint`: passed with three existing accessibility/image warnings and no errors.
+- Neon migrations `001` through `012`: applied successfully over `sslmode=verify-full`.
+- Runtime database check: passed; role is non-owner, non-superuser, and non-BYPASSRLS; all 12 migrations exist; active super-admin resolves through the local-auth function.
+- Registration write check: passed through `register_staff_member` in a transaction that was rolled back, leaving no test member behind.
+- Neon private storage put/get/delete check: passed.
+- Admin account bootstrap: completed; password is scrypt-hashed and was not printed.
+- Vercel project and GitHub link: created and confirmed; production env names configured without displaying values.
+- Production deployment, HTTPS, production sign-in, and live app routes: not yet verified.
+
+### Open issue
+
+The admin dashboard's member directory still uses the browser localStorage repository. Auth, staff role checks, registration writes, and storage routes are database-backed, but the admin member list/edit workflow is not backed by Neon. Do not represent production member-directory database reads/writes as verified until that repository is migrated.
+
 ## Current task: center printed profile header
 
 Centered the printed school logo and member identity block so the print header is visually balanced across the page in both browser print and the separate print window.

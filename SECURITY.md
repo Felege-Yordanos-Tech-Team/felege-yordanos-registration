@@ -12,7 +12,7 @@ This document describes the current local PostgreSQL authentication boundary. Th
 
 ## Bootstrap and password recovery
 
-Set these server-only variables for the one-time bootstrap:
+Set these server-only variables in `.env.local` for local setup, or in the operator's secure environment for production. Do not pass passwords as command-line arguments:
 
 ~~~env
 ADMIN_EMAIL=felege@info.com
@@ -23,7 +23,7 @@ ADMIN_INITIAL_PASSWORD=<strong password>
 Run the bootstrap with the direct migration connection:
 
 ~~~powershell
-$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>"
+$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>?sslmode=verify-full"
 pnpm auth:bootstrap
 ~~~
 

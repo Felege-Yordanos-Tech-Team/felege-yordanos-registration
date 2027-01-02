@@ -4,6 +4,10 @@ import { queryAuth } from '@/lib/db/server';
 
 export const SESSION_COOKIE_NAME = 'gubae_session';
 export const SESSION_TTL_SECONDS = 4 * 60 * 60;
+export const MAX_EMAIL_BYTES = 160;
+export const MAX_PASSWORD_BYTES = 1024;
+export const MAX_NEXT_PATH_BYTES = 2048;
+export const MAX_SIGN_IN_BODY_BYTES = 4096;
 const SCRYPT_N = 32_768;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
@@ -16,11 +20,23 @@ export interface LocalSession { userId: string; email: string; expiresAt: Date }
 export function normalizeEmail(value: string): string { return value.trim().toLowerCase(); }
 
 export function isValidEmail(value: string): boolean {
-  return value.length <= 160 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  return value.length <= MAX_EMAIL_BYTES
+    && Buffer.byteLength(value, 'utf8') <= MAX_EMAIL_BYTES
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+export function isBoundedPassword(value: string): boolean {
+  return Buffer.byteLength(value, 'utf8') <= MAX_PASSWORD_BYTES;
 }
 
 export function isValidPassword(value: string): boolean {
-  return value.length >= 12 && Buffer.byteLength(value, 'utf8') <= 1024;
+  return value.length >= 12 && isBoundedPassword(value);
+}
+
+export function getBoundedFormValue(formData: FormData, name: string, maxBytes: number): string | null {
+  const value = formData.get(name);
+  if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > maxBytes) return null;
+  return value;
 }
 
 function derivePassword(password: string, salt: Buffer): Buffer {
@@ -42,15 +58,16 @@ const DUMMY_PASSWORD_HASH = (() => {
 })();
 
 export function verifyPassword(password: string, encodedHash: string | null | undefined): boolean {
+  const boundedPassword = isBoundedPassword(password);
   const parts = (encodedHash || '').split('$');
   const [, n, r, p, encodedSalt, encodedDerived] = parts;
   const salt = encodedSalt ? Buffer.from(encodedSalt, 'base64url') : Buffer.alloc(0);
   const expected = encodedDerived ? Buffer.from(encodedDerived, 'base64url') : Buffer.alloc(0);
   const valid = parts.length === 6 && Number(n) === SCRYPT_N && Number(r) === SCRYPT_R
     && Number(p) === SCRYPT_P && salt.length === 16 && expected.length === SCRYPT_KEY_LENGTH;
-  const actual = derivePassword(password, valid ? salt : DUMMY_SALT);
+  const actual = derivePassword(boundedPassword ? password : 'invalid-local-auth-password', valid ? salt : DUMMY_SALT);
   const comparison = valid ? expected : Buffer.from(DUMMY_PASSWORD_HASH.split('$').at(-1)!, 'base64url');
-  return actual.length === comparison.length && timingSafeEqual(actual, comparison) && valid;
+  return boundedPassword && actual.length === comparison.length && timingSafeEqual(actual, comparison) && valid;
 }
 
 export function hashSessionToken(token: string): string {
@@ -58,7 +75,8 @@ export function hashSessionToken(token: string): string {
 }
 
 export function safeNextPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\u0000-\u001f]/.test(value)) return '/admin';
+  if (!value || Buffer.byteLength(value, 'utf8') > MAX_NEXT_PATH_BYTES
+    || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\u0000-\u001f]/.test(value)) return '/admin';
   return value;
 }
 

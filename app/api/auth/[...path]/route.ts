@@ -5,7 +5,12 @@ import {
   clearedSessionCookieOptions,
   createSession,
   getSessionFromToken,
+  isBoundedPassword,
   isSecureRequest,
+  isValidEmail,
+  MAX_EMAIL_BYTES,
+  MAX_PASSWORD_BYTES,
+  MAX_SIGN_IN_BODY_BYTES,
   normalizeEmail,
   revokeSession,
   SESSION_COOKIE_NAME,
@@ -27,18 +32,68 @@ function sameOrigin(request: Request): boolean {
   return isSameOriginRequest(request);
 }
 
+async function readBoundedJson(request: Request): Promise<unknown> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_SIGN_IN_BODY_BYTES) {
+      throw new Error('Request body is too large.');
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('Request body is required.');
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_SIGN_IN_BODY_BYTES) {
+        await reader.cancel();
+        throw new Error('Request body is too large.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(body));
+}
+
 async function routePath(context: RouteContext): Promise<string> {
   return (await context.params).path?.join('/') ?? '';
 }
 
 async function signIn(request: Request): Promise<Response> {
   if (!sameOrigin(request)) return NextResponse.json({ error: 'Cross-site request blocked.' }, { status: 403 });
-  let body: { email?: unknown; password?: unknown };
-  try { body = await request.json() as { email?: unknown; password?: unknown }; } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }
-  const email = normalizeEmail(String(body.email ?? ''));
-  const password = String(body.password ?? '');
+  let body: unknown;
+  try {
+    body = await readBoundedJson(request);
+  } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  }
+  const values = body as Record<string, unknown>;
+  if (typeof values.email !== 'string' || typeof values.password !== 'string') {
+    return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+  }
+  const email = normalizeEmail(values.email);
+  const password = values.password;
   const secret = process.env.RATE_LIMIT_SECRET ?? (process.env.NODE_ENV === 'production' ? '' : 'local-development-rate-limit-secret');
-  if (!email || !password || email.length > 160) return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+  if (!email || !password || !isValidEmail(email) || !isBoundedPassword(password)
+    || Buffer.byteLength(values.email, 'utf8') > MAX_EMAIL_BYTES
+    || Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
+    return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+  }
   if (!secret) return NextResponse.json({ error: 'Sign-in is temporarily unavailable.' }, { status: 503 });
   const keyHashes = loginRateLimitKeys(email, request.headers, secret);
   if (!keyHashes) return NextResponse.json({ error: 'Sign-in is temporarily unavailable.' }, { status: 503 });

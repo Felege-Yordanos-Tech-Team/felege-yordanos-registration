@@ -53,9 +53,11 @@ Key variables:
 
 ### 3. Run database migrations & bootstrap staff
 
-```bash
-MIGRATION_DATABASE_URL="<owner-connection-string>" pnpm db:migrate
+```powershell
+$env:MIGRATION_DATABASE_URL = "<owner-connection-string>?sslmode=verify-full"
+pnpm db:migrate
 pnpm auth:bootstrap
+Remove-Item Env:MIGRATION_DATABASE_URL
 ```
 
 ### 4. Start the development server

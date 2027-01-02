@@ -15,7 +15,7 @@ Neon Postgres and Neon Object Storage are the production services. Authenticatio
 
 Local authentication stores normalized staff emails, salted scrypt hashes, and revocable session hashes in public.auth_credentials and public.auth_sessions. The application still requires an active staff_profiles row and active roles.
 
-Set these server-only values:
+Set these server-only values in `.env.local` for local setup, or in the operator's secure environment for production. Do not pass passwords as command-line arguments:
 
 ~~~env
 ADMIN_EMAIL=felege@info.com
@@ -26,7 +26,7 @@ ADMIN_INITIAL_PASSWORD=<strong password>
 Then run:
 
 ~~~powershell
-$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>"
+$env:MIGRATION_DATABASE_URL = "<direct owner/migration connection>?sslmode=verify-full"
 pnpm auth:bootstrap
 ~~~
 
@@ -49,7 +49,7 @@ db:migrate uses an advisory lock and records applied migration versions. It neve
 For production Neon, keep DATABASE_URL pointed at the restricted app_runtime role used by the running app. Run migrations separately:
 
 ~~~powershell
-$env:MIGRATION_DATABASE_URL = "<production direct owner connection string>"
+$env:MIGRATION_DATABASE_URL = "<production direct owner connection string>?sslmode=verify-full"
 pnpm db:migrate
 ~~~
 

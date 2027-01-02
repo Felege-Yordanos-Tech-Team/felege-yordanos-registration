@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function parseValue(value) {
   const trimmed = value.trim();
@@ -11,7 +12,9 @@ function parseValue(value) {
 }
 
 export function loadLocalEnv() {
-  const filePath = path.resolve(process.cwd(), '.env.local');
+  if (process.env.NODE_ENV === 'production') return;
+  const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const filePath = path.join(projectRoot, '.env.local');
   if (!fs.existsSync(filePath)) return;
 
   for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
