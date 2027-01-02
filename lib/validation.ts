@@ -227,6 +227,9 @@ export function validateStep2Personal(draft: RegistrationDraft): FieldErrors {
   if (!p.registrationType) {
     errors.registrationType = 'እባክዎ የምዝገባ አይነት ይምረጡ / Please select registration type.';
   }
+  if (!draft.membershipType) {
+    errors.membershipType = 'Please select a membership type.';
+  }
   if (p.confessorPhone.trim() && !isValidEthiopianPhone(p.confessorPhone)) {
     errors.confessorPhone =
       'እባክዎ ትክክለኛ የንስሐ አባት ስልክ ቁጥር ያስገቡ (+251፣ 09 ወይም 07) / Enter a valid Ethiopian phone number.';
@@ -516,6 +519,7 @@ export function validateEditableMember(input: UpdateMemberInput): FieldErrors {
     id: input.id,
     currentStep: 1,
     account: input.account,
+    membershipType: 'existing',
     personal: {
       ...input.personal,
       photo: null,

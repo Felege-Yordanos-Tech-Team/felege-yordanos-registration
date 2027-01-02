@@ -172,7 +172,7 @@ test('duplicate phone numbers produce warnings without blocking registration', a
     submission_id: submissionId, first_name: firstName, father_name: 'Duplicate', grandfather_name: 'Test', mother_full_name: 'Fake Mother',
     phone: '+251911000004', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth,
     registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration,
-    gender: 'other', marital_status: 'single', registration_type: 'new', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes',
+    gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes',
   });
   const result = await asUser(dataEntryId, async (client) => {
     const first = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(makePayload(crypto.randomUUID(), 'First'))]);
@@ -192,7 +192,7 @@ test('registration is idempotent and enforces Gubae family count', async (t) => 
       submission_id: submissionId, first_name: 'Fake', father_name: 'Member', grandfather_name: 'Test', mother_full_name: 'Fake Mother',
       phone: '+251911000001', email: 'fake@example.test', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1,
       birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1,
-      registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new',
+      registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular',
       country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'no', family_members_count: 8, consent_version: 'test',
     };
     const first = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(payload)]);
@@ -219,7 +219,7 @@ test('rejecting custom options preserves the submitted member values', async (t)
       mother_full_name: 'Test Mother', phone: '+251911000006', birth_ec_year: 2000, birth_ec_month: 1,
       birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019,
       registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration,
-      gender: 'other', marital_status: 'single', registration_type: 'new', country: 'Ethiopia',
+      gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular', country: 'Ethiopia',
       city: values.city, city_unverified: true, sub_city: values.subCity, sub_city_unverified: true,
       will_attend: 'no',
       education: [{ level: 'other', field: values.educationField, field_unverified: true, institution: values.educationInstitution, institution_unverified: true }],
@@ -254,7 +254,7 @@ test('malformed child data rolls back the whole registration', async (t) => {
   const submissionId = crypto.randomUUID();
   await assert.rejects(asUser(dataEntryId, async (client) => {
     const dates = await client.query(`select to_char(public.ethiopian_to_gregorian(2000, 1, 1), 'YYYY-MM-DD') as birth, to_char(public.ethiopian_to_gregorian(2019, 1, 1), 'YYYY-MM-DD') as registration`);
-    const payload = { submission_id: submissionId, first_name: 'Rollback', father_name: 'Fake', grandfather_name: 'Test', mother_full_name: 'Fake Mother', phone: '+251911000002', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes', contacts: [{ contact_type: 'emergency', phone: '1' }] };
+    const payload = { submission_id: submissionId, first_name: 'Rollback', father_name: 'Fake', grandfather_name: 'Test', mother_full_name: 'Fake Mother', phone: '+251911000002', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes', contacts: [{ contact_type: 'emergency', phone: '1' }] };
     await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(payload)]);
   }));
   const rows = await asUser(dataEntryId, (client) => client.query(`select id from public.members where submission_id = $1`, [submissionId]));
@@ -266,7 +266,7 @@ test('concurrent super_admin edits produce one optimistic-lock conflict', async 
   const submissionId = crypto.randomUUID();
   const member = await asUser(dataEntryId, async (client) => {
     const dates = await client.query(`select to_char(public.ethiopian_to_gregorian(2000, 1, 1), 'YYYY-MM-DD') as birth, to_char(public.ethiopian_to_gregorian(2019, 1, 1), 'YYYY-MM-DD') as registration`);
-    const payload = { submission_id: submissionId, first_name: 'Concurrent', father_name: 'Fake', grandfather_name: 'Test', mother_full_name: 'Fake Mother', phone: '+251911000003', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes' };
+    const payload = { submission_id: submissionId, first_name: 'Concurrent', father_name: 'Fake', grandfather_name: 'Test', mother_full_name: 'Fake Mother', phone: '+251911000003', birth_ec_year: 2000, birth_ec_month: 1, birth_ec_day: 1, birth_date_gregorian: dates.rows[0].birth, registration_ec_year: 2019, registration_ec_month: 1, registration_ec_day: 1, registration_date_gregorian: dates.rows[0].registration, gender: 'other', marital_status: 'single', registration_type: 'new', membership_type: 'Regular', country: 'Ethiopia', city: 'Addis Ababa', will_attend: 'yes' };
     const created = await client.query(`select * from public.register_staff_member($1::jsonb)`, [JSON.stringify(payload)]);
     return created.rows[0].member_id;
   });

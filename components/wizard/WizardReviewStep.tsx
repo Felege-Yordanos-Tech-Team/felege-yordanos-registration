@@ -154,6 +154,7 @@ export function WizardReviewStep({
             <ReviewRow label="የአያት ስም / Grandfather's Name" value={draft.personal.grandfatherName} />
             <ReviewRow label="ማዕረግ / Title" value={draft.personal.rank} />
             <ReviewRow label="የእናት ሙሉ ስም / Mother's Full Name" value={draft.personal.motherFullName} />
+            <ReviewRow label="የአባልነት አይነት / Membership Type" value={draft.membershipType} />
             <ReviewRow
               label="የትውልድ ቀን / Birth Date (E.C.)"
               value={formatEthiopianDate(draft.personal.birthDate, { includeGregorian: true, includeEnglish: true })}

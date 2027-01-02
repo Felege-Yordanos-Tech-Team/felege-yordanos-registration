@@ -20,6 +20,7 @@ export function createEmptyDraft(): RegistrationDraft {
   return {
     id: createUuid(), currentStep: 1,
     account: { name: '', fatherName: '', email: '', phone: '' },
+    membershipType: '',
     personal: {
       photo: null, grandfatherName: '', rank: '', motherFullName: '', birthDate: null, baptismName: '',
       baptismChurch: '', registrationDate: null, gender: '', maritalStatus: '', registrationType: '', formFile: null,

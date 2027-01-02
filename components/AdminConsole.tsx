@@ -113,6 +113,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     pendingUnverifiedOptions: 0,
     gubaeYes: 0,
     gubaeFamilyTotal: 0,
+    membershipTypeDistribution: [],
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -132,7 +133,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [memberEditDirty, setMemberEditDirty] = useState(false);
   const [profileFeedback, setProfileFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [adminDocNumber, setAdminDocNumber] = useState('');
-  const [adminMembershipType, setAdminMembershipType] = useState('');
   const [adminStatus, setAdminStatus] = useState<'Active' | 'Inactive'>('Inactive');
   const [savingAdmin, setSavingAdmin] = useState(false);
   const [deletingMember, setDeletingMember] = useState(false);
@@ -271,7 +271,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setIsEditingMember(false);
     setProfileFeedback(null);
     setAdminDocNumber(member.documentNumber);
-    setAdminMembershipType(member.membershipType);
     setAdminStatus(member.status);
     setAdminFeedback(null);
   };
@@ -306,7 +305,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     setSelectedMember(latest);
     setMemberEditDirty(false);
     setAdminDocNumber(latest.documentNumber);
-    setAdminMembershipType(latest.membershipType);
     setAdminStatus(latest.status);
   };
 
@@ -336,7 +334,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         id: selectedMember.id,
         expectedVersion: selectedMember.version,
         documentNumber: adminDocNumber,
-        membershipType: adminMembershipType,
         status: adminStatus,
       });
       setSelectedMember(updated);
@@ -521,9 +518,20 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const safeSelectedPhoto = isSafeImageDataUrl(selectedMember?.personal.photo?.previewDataUrl)
     ? selectedMember!.personal.photo!.previewDataUrl
     : selectedPhoto?.fileId === selectedMember?.personal.photo?.fileId ? selectedPhoto?.url : undefined;
+  const membershipTotal = stats.membershipTypeDistribution.reduce((sum, item) => sum + item.count, 0);
   const activePct = stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
   const inactivePct = stats.total > 0 ? Math.round((stats.inactive / stats.total) * 100) : 0;
   const gubaePct = stats.total > 0 ? Math.round((stats.gubaeYes / stats.total) * 100) : 0;
+  const membershipGradient = (() => {
+    if (membershipTotal === 0) return '#E8DEC3 0 100%';
+    let cursor = 0;
+    return stats.membershipTypeDistribution.map((item, index) => {
+      const start = cursor;
+      cursor += (item.count / membershipTotal) * 100;
+      const color = ['#176B62', '#C9A34E', '#7E3F45', '#5C7880', '#A8783A'][index % 5];
+      return `${color} ${start}% ${cursor}%`;
+    }).join(', ');
+  })();
 
   const printSelectedProfile = () => {
     if (isEditingMember) return;
@@ -1088,8 +1096,47 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
               </div>
             </div>
 
-            {/* 2-Column Analytics Breakdown */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-ink">የአባልነት አይነት / Membership Type</h2>
+                  <p className="text-xs text-ink-muted">Registration breakdown from Neon</p>
+                </div>
+                <span className="text-xs font-semibold text-ink-muted tabular-nums">{membershipTotal} members</span>
+              </div>
+              <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+                <div
+                  className="relative h-40 w-40 shrink-0 rounded-full"
+                  style={{ background: `conic-gradient(${membershipGradient})` }}
+                  role="img"
+                  aria-label="Member distribution by membership type"
+                >
+                  <div className="absolute inset-5 flex items-center justify-center rounded-full bg-surface text-center">
+                    <div>
+                      <p className="text-2xl font-bold text-ink tabular-nums">{membershipTotal}</p>
+                      <p className="text-[11px] text-ink-muted">members</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                  {stats.membershipTypeDistribution.map((item, index) => (
+                    <div key={item.label} className="flex items-center justify-between gap-3 rounded-lg bg-parchment/60 px-3 py-2 text-xs">
+                      <span className="flex min-w-0 items-center gap-2 font-medium text-ink">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: ['#176B62', '#C9A34E', '#7E3F45', '#5C7880', '#A8783A'][index % 5] }} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="font-bold text-ink tabular-nums">{item.count}</span>
+                    </div>
+                  ))}
+                  {stats.membershipTypeDistribution.length === 0 && (
+                    <p className="text-sm text-ink-muted">No registrations yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Legacy analytics retained for compatibility; membership chart above is the dashboard view. */}
+            <div className="hidden grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -1572,7 +1619,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                   የአስተዳዳሪ ብቻ መረጃዎች / Admin-Only Fields
                 </h3>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     id="admin-doc-number"
                     labelAm="የዶክመንት ቁጥር"
@@ -1587,26 +1634,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                       placeholder="DOC-XXXX"
                       className={`${inputBaseClass} tabular-nums`}
                     />
-                  </FormField>
-
-                  <FormField
-                    id="admin-membership-type"
-                    labelAm="የአባልነት አይነት"
-                    labelEn="Type"
-                  >
-                    <select
-                      id="admin-membership-type"
-                      value={adminMembershipType}
-                      onChange={(e) => setAdminMembershipType(e.target.value)}
-                      className={inputBaseClass}
-                    >
-                      <option value="">አንድን ይምረጡ</option>
-                      {REFERENCE_OPTIONS.membershipType.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
                   </FormField>
 
                   <FormField id="admin-status" labelAm="ሁኔታ" labelEn="Status">

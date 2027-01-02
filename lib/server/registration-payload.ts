@@ -89,6 +89,7 @@ export function toRegistrationPayload(draft: RegistrationDraft, consentAcceptedA
     submission_id: draft.id,
     first_name: draft.account.name,
     father_name: draft.account.fatherName,
+    membership_type: draft.membershipType,
     email: draft.account.email,
     phone: draft.account.phone,
     grandfather_name: draft.personal.grandfatherName,

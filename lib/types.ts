@@ -137,6 +137,7 @@ export interface RegistrationDraft {
   id: string; // Idempotency key sent with the Neon registration request
   currentStep: number; // 1–8
   account: AccountInfo;
+  membershipType: string;
   personal: PersonalInfo;
   address: AddressInfo;
   education: EducationEntry[];
@@ -196,13 +197,13 @@ export interface AdminStats {
   pendingUnverifiedOptions: number;
   gubaeYes: number;
   gubaeFamilyTotal: number;
+  membershipTypeDistribution: Array<{ label: string; count: number }>;
 }
 
 export interface UpdateAdminFieldsInput {
   id: string;
   expectedVersion: number;
   documentNumber: string;
-  membershipType: string;
   status: 'Active' | 'Inactive';
 }
 

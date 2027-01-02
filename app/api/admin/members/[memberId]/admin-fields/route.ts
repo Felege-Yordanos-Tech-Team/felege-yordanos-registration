@@ -21,11 +21,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
   if (!UUID.test(memberId)) return response({ error: 'Member not found.' }, 404);
   try {
     const body = await readJsonBody(request, 16_384) as UpdateAdminFieldsInput;
-    if (!body || typeof body !== 'object' || body.id !== memberId || !Number.isInteger(body.expectedVersion) || !['Active', 'Inactive'].includes(body.status) || typeof body.documentNumber !== 'string' || body.documentNumber.length > 40 || typeof body.membershipType !== 'string' || body.membershipType.length > 120) {
+    if (!body || typeof body !== 'object' || body.id !== memberId || !Number.isInteger(body.expectedVersion) || !['Active', 'Inactive'].includes(body.status) || typeof body.documentNumber !== 'string' || body.documentNumber.length > 40) {
       return response({ error: 'Verification values are invalid.' }, 400);
     }
     const member = await withUserTransaction(actor.userId, async (client) => {
-      await client.query('select public.super_admin_set_verification($1::uuid, $2, $3, $4, $5::bigint)', [memberId, body.documentNumber, body.membershipType, body.status, body.expectedVersion]);
+      const current = await client.query<{ membership_type: string | null }>(
+        'select membership_type from public.members where id = $1 and deleted_at is null',
+        [memberId],
+      );
+      if (!current.rowCount) return null;
+      await client.query('select public.super_admin_set_verification($1::uuid, $2, $3, $4, $5::bigint)', [memberId, body.documentNumber, current.rows[0].membership_type ?? '', body.status, body.expectedVersion]);
       return getMemberRecord(client, memberId);
     });
     return member ? response({ member }) : response({ error: 'Member not found.' }, 404);

@@ -80,18 +80,22 @@ export async function listMemberRecords(client: PoolClient, filter?: MemberFilte
 
 export async function getMemberStats(client: PoolClient): Promise<AdminStats> {
   const result = await client.query<{
-    total: string; active: string; inactive: string; pending: string; gubae_yes: string; family_total: string;
+    total: string; active: string; inactive: string; pending: string; gubae_yes: string; family_total: string; membership_distribution: Array<{ label: string; count: number }>;
   }>(`select count(*)::text as total,
              count(*) filter (where m.status = 'Active')::text as active,
              count(*) filter (where m.status = 'Inactive')::text as inactive,
              (select count(*)::text from public.custom_option_requests o join public.members x on x.id = o.member_id where x.deleted_at is null and o.status = 'unverified') as pending,
              count(*) filter (where g.will_attend = 'yes')::text as gubae_yes,
-             coalesce(sum(g.family_members_count) filter (where g.will_attend = 'yes'), 0)::text as family_total
+             coalesce(sum(g.family_members_count) filter (where g.will_attend = 'yes'), 0)::text as family_total,
+             coalesce((select jsonb_agg(jsonb_build_object('label', distribution.label, 'count', distribution.member_count) order by distribution.member_count desc, distribution.label)
+                         from (select coalesce(nullif(btrim(membership_type), ''), 'Unassigned') as label, count(*)::integer as member_count
+                                 from public.members where deleted_at is null group by 1) distribution), '[]'::jsonb) as membership_distribution
         from public.members m left join public.gubae_rsvp g on g.member_id = m.id where m.deleted_at is null`);
   const row = result.rows[0];
   return {
     total: Number(row?.total ?? 0), active: Number(row?.active ?? 0), inactive: Number(row?.inactive ?? 0),
     pendingUnverifiedOptions: Number(row?.pending ?? 0), gubaeYes: Number(row?.gubae_yes ?? 0), gubaeFamilyTotal: Number(row?.family_total ?? 0),
+    membershipTypeDistribution: (row?.membership_distribution ?? []).map((item) => ({ label: item.label, count: Number(item.count) })),
   };
 }
 

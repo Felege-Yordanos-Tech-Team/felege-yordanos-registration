@@ -1,5 +1,27 @@
 # Project Status
 
+## Current task: registration membership type and dashboard pie chart
+
+Membership type is now required during registration and is written to Neon at creation time. The admin profile form no longer offers membership type editing; it displays the value captured during registration. The dashboard now shows a Neon-backed pie chart and legend grouped by membership type. Existing records without a value appear as `Unassigned` until they are migrated or re-registered.
+
+### Changed files
+
+- `components/RegistrationWizard.tsx`, `components/wizard/WizardReviewStep.tsx`, `lib/types.ts`, `lib/repository.ts`, `lib/validation.ts`, and `lib/server/registration-payload.ts` add and validate the registration membership-type field.
+- `db/migrations/015_registration_membership_type.sql` updates the production registration function; `db/neon-schema.sql` is synchronized.
+- `lib/server/member-directory.ts` returns membership-type counts in the admin statistics API.
+- `components/AdminConsole.tsx` replaces the visible analytics breakdown with the membership-type pie chart and removes the membership-type editor.
+- `app/api/admin/members/[memberId]/admin-fields/route.ts` preserves the stored membership type while saving the remaining admin fields.
+- `tests/db.integration.test.mjs` supplies the required membership type to registration fixtures.
+
+### Verification
+
+- `pnpm db:migrate`: applied `015_registration_membership_type.sql` to production Neon.
+- Production membership distribution query through `app_runtime_login`: passed and returned `[]` for the fresh database.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm lint`: passed with three existing warnings and no errors.
+- `pnpm build`: passed.
+- `git diff --check`: passed with line-ending normalization warnings only.
+
 ## Current task: member-named storage objects
 
 Finalized storage objects use the member's first, father, and grandfather names from Neon plus the document label: `Name Photo <unique-object-id>.jpg` or `Name Files <unique-object-id>.<ext>`. The database's display filename omits the unique ID (`Name Photo.jpg` / `Name Files.pdf`). Names preserve Unicode, remove control characters and path separators, respect the 120-character metadata limit, and use a fresh object ID per attempt so concurrent retries cannot overwrite or delete the committed object. Finalization rechecks the member name when recording metadata.

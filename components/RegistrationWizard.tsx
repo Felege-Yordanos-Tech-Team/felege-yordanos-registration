@@ -591,7 +591,7 @@ export function RegistrationWizard() {
           {/* Stepper navigation strip (compact scroll on phones, zero page overflow) */}
           <nav
             aria-label="Registration steps"
-            className="mt-3 flex gap-1.5 overflow-x-auto pb-1"
+            className="mt-3 flex justify-center gap-1.5 overflow-x-auto pb-1 sm:justify-start"
           >
             {WIZARD_STEPS.map((step) => {
               const isCurrent = step.number === currentStep;
@@ -731,7 +731,6 @@ export function RegistrationWizard() {
                   labelAm="ስልክ ቁጥር"
                   labelEn="Phone Number"
                   required
-                  hint="09XXXXXXXX / 07XXXXXXXX (10 digits) or +2519XXXXXXXX / +2517XXXXXXXX"
                   error={errors.phone}
                 >
                   <input
@@ -742,7 +741,7 @@ export function RegistrationWizard() {
                     maxLength={13}
                     value={draft.account.phone}
                     aria-invalid={Boolean(errors.phone)}
-                    aria-describedby={errors.phone ? 'account-phone-error' : 'account-phone-hint'}
+                    aria-describedby={errors.phone ? 'account-phone-error' : undefined}
                     onChange={(e) => {
                       const nextPhone = sanitizePhoneTyping(e.target.value);
                       updateDraft((prev) => ({
@@ -1099,6 +1098,31 @@ export function RegistrationWizard() {
                         <option key={opt} value={opt}>
                           {opt}
                         </option>
+                      ))}
+                    </select>
+                  </FormField>
+
+                  <FormField
+                    id="membership-type"
+                    labelAm="የአባልነት አይነት"
+                    labelEn="Membership Type"
+                    required
+                    error={errors.membershipType}
+                    fullWidth
+                  >
+                    <select
+                      id="membership-type"
+                      value={draft.membershipType}
+                      aria-invalid={Boolean(errors.membershipType)}
+                      onChange={(e) => {
+                        updateDraft((prev) => ({ ...prev, membershipType: e.target.value }));
+                        clearErrorKey('membershipType');
+                      }}
+                      className={`${inputBaseClass} ${errors.membershipType ? inputErrorClass : ''}`}
+                    >
+                      <option value="">Select a membership type</option>
+                      {REFERENCE_OPTIONS.membershipType.map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
                       ))}
                     </select>
                   </FormField>

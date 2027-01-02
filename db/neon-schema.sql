@@ -414,6 +414,8 @@ begin
   end if;
   v_phone_normalized := regexp_replace(coalesce(p_payload ->> 'phone', ''), '[^0-9+]', '', 'g');
   if v_phone_normalized = '' then raise exception 'phone is required'; end if;
+  if nullif(btrim(p_payload ->> 'membership_type'), '') is null then raise exception 'membership_type is required'; end if;
+  if char_length(p_payload ->> 'membership_type') > 120 then raise exception 'membership_type is invalid'; end if;
   if coalesce(p_payload ->> 'will_attend', '') not in ('yes', 'no', 'not_sure') then raise exception 'will_attend is invalid'; end if;
   v_will_attend := (p_payload ->> 'will_attend')::public.gubae_attendance;
   v_family_count := greatest(0, least(50, coalesce((p_payload ->> 'family_members_count')::integer, 0)));
@@ -436,7 +438,7 @@ begin
     (p_payload ->> 'registration_ec_year')::integer, (p_payload ->> 'registration_ec_month')::integer,
     (p_payload ->> 'registration_ec_day')::integer, (p_payload ->> 'registration_date_gregorian')::date,
     btrim(p_payload ->> 'gender'), btrim(p_payload ->> 'marital_status'), btrim(p_payload ->> 'registration_type'),
-    'Inactive', null, null, coalesce((p_payload ->> 'consent_accepted_at')::timestamptz, timezone('utc', now())),
+    'Inactive', nullif(btrim(p_payload ->> 'membership_type'), ''), null, coalesce((p_payload ->> 'consent_accepted_at')::timestamptz, timezone('utc', now())),
     coalesce(nullif(p_payload ->> 'consent_version', ''), 'v1'), 'staff', public.current_app_user_id()
   );
 
