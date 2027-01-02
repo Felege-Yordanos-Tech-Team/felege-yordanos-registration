@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import pg from 'pg';
+import { loadLocalEnv } from './load-env.mjs';
 
 const { Client } = pg;
+loadLocalEnv();
 const args = process.argv.slice(2);
 const valueFor = (name) => {
   const index = args.indexOf(name);

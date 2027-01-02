@@ -1,7 +1,9 @@
 import { randomBytes, scryptSync } from 'node:crypto';
 import pg from 'pg';
+import { loadLocalEnv } from './load-env.mjs';
 
 const { Client } = pg;
+loadLocalEnv();
 const email = String(process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
 const password = String(process.env.ADMIN_INITIAL_PASSWORD ?? '');
 const connectionString = process.env.MIGRATION_DATABASE_URL;
