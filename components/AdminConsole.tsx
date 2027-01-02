@@ -10,7 +10,6 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  Clock,
   Download,
   Eye,
   GitMerge,
@@ -26,7 +25,6 @@ import {
   Settings,
   ShieldAlert,
   Trash2,
-  UserCheck,
   UserPlus,
   Users,
   X,
@@ -1460,9 +1458,9 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </div>
           )}
 
-          {/* 4-Column Executive KPI Cards */}
+          {/* Executive KPI Cards */}
           <section aria-label="Dashboard analytics" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-ink-muted">Total Members / ጠቅላላ አባላት</p>
@@ -1473,34 +1471,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                 <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.total}</p>
                 <div className="mt-3 flex items-center justify-between text-xs text-ink-muted">
                   <span>All registered records</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-parchment-border border-b-2 border-b-brand bg-surface p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Active / የተረጋገጡ</p>
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-forest-tint text-forest">
-                    <UserCheck className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </div>
-                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.active}</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                  <span>{activePct}% verified members</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-parchment-border bg-surface p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Pending / በማረጋገጫ ላይ</p>
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gold-soft/75 text-gold-dark">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </div>
-                <p className="mt-3 text-3xl font-bold text-ink tabular-nums">{stats.inactive}</p>
-                <div className="mt-3 flex items-center justify-between text-xs text-ink-muted tabular-nums">
-                  <span>{inactivePct}% awaiting review</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </div>
               </div>

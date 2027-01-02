@@ -365,3 +365,18 @@ Admin success notifications now render as fixed, dismissible top-right toasts in
 - `pnpm build`: passed; all existing app and API routes remain in the production route manifest.
 - `git diff --check`: passed with Git line-ending normalization warnings only.
 - Native prompt scan across `app`, `components`, and `lib`: no executable `window.alert()`, `window.confirm()`, or `alert()` calls found; remaining matches are comments documenting non-native confirmations.
+
+## Current task: remove redundant verification KPI cards
+
+Removed the Active and Pending verification KPI cards from the admin dashboard. The remaining Total Members and Gubae Attendees cards now share a balanced two-column layout, while the detailed status analytics below remains available.
+
+### Changed files
+
+- `components/AdminConsole.tsx` removes the Active and Pending cards, their unused icons, and the obsolete four-column grid sizing.
+
+### Verification
+
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm exec eslint components/AdminConsole.tsx`: passed with the existing `@next/next/no-img-element` warning.
+- `pnpm build`: passed; all existing app and API routes remain in the production route manifest.
+- `git diff --check`: passed with Git line-ending normalization warnings only.
