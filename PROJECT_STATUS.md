@@ -23,8 +23,9 @@ Removed the browser-backed member repository and registration draft persistence.
 - `git diff --check`: passed (Git reported only line-ending normalization warnings).
 - Persistence scan across app, components, lib, scripts, db, docs, README, and SECURITY found no `localStorage`, `sessionStorage`, IndexedDB, mock repository, or seed-data implementation.
 - `node --test --test-concurrency=1 --test-isolation=none --import=./scripts/db/load-temp-test-env.mjs tests/db.integration.test.mjs`: 11 passed, 0 failed, 0 skipped against a disposable empty Neon PostgreSQL 18 project. Coverage includes authorization, runtime direct-write denial, registration, edit conflicts, custom-option rejection preserving all seven member values, auth-session revocation, and append-only audit logs.
+- The new member-directory projection regression test also passed against the production `app_runtime_login` role in a read-only transaction. This caught and fixed missing child-table `FROM` clauses in the education, spiritual, and professional JSON aggregates; the corrected production query returned 0 records, consistent with the fresh database.
 - The isolated test project and generated credentials were deleted after the run; the Neon project list confirmed only the production project and an unrelated existing project remain.
-- Commit `8ee0069` was pushed to Vercel-connected GitHub `main`; Vercel reported its production deployment `READY`. A small follow-up hardening diff is currently local and needs its own commit/deployment. Production URL/API checks remain pending for that final deployment.
+- Commits `8ee0069` and `b8e582d` are pushed to Vercel-connected GitHub `main`. The authenticated production member-list check exposed the projection issue noted above; its regression test and fix are in this final focused patch, pending deployment verification.
 
 ## Current task: fresh production foundation and admin bootstrap
 

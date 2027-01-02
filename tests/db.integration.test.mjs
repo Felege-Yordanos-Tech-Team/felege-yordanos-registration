@@ -1,6 +1,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 
 const { Client } = pg;
@@ -8,6 +9,9 @@ const databaseUrl = process.env.DATABASE_URL;
 const migrationDatabaseUrl = process.env.MIGRATION_DATABASE_URL;
 const superAdminId = process.env.TEST_SUPER_ADMIN_ID ?? '00000000-0000-0000-0000-000000000001';
 const dataEntryId = process.env.TEST_DATA_ENTRY_ID ?? '00000000-0000-0000-0000-000000000002';
+const memberDirectorySource = await readFile(new URL('../lib/server/member-directory.ts', import.meta.url), 'utf8');
+const memberDirectoryQuery = memberDirectorySource.match(/const MEMBER_JSON = `([\s\S]*?)`;/)?.[1];
+if (!memberDirectoryQuery) throw new Error('Member directory SQL query was not found.');
 let available = false;
 let probe;
 
@@ -68,6 +72,11 @@ test('runtime login cannot directly mutate member records', async (t) => {
   } finally {
     await client.end();
   }
+});
+
+test('member directory projection query parses against PostgreSQL', async (t) => {
+  skipIfUnavailable(t);
+  await asUser(superAdminId, (client) => client.query(`${memberDirectoryQuery} where m.deleted_at is null limit 1`));
 });
 
 test('unauthenticated and data_entry callers cannot execute privileged operations', async (t) => {
