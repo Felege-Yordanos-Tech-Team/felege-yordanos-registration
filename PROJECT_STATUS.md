@@ -11,6 +11,7 @@ Removed the browser-backed member repository and registration draft persistence.
 - `db/migrations/013_member_directory.sql` adds general staff edit, super-admin review/verification, soft-delete database policies, and optional contact phone storage. `014_runtime_member_privileges.sql` removes direct table grants from the production login and fixes reviewed-option rejection behavior. `db/neon-schema.sql` is synchronized.
 - `scripts/db/seed.mjs`, `db/seed.sql`, and the `db:seed` command were removed; bootstrap no longer claims a fake seeded administrator.
 - `SECURITY.md` and `docs/neon-migration.md` document Neon-only member persistence and in-memory-only registration drafts.
+- Final hardening also ignores stale admin refresh results, reports CSV failures to staff, removes storage paths from browser member JSON, maps unexpected DB failures to server errors, and makes the consolidated schema transactional through migration 014.
 
 ### Verification
 
@@ -18,11 +19,12 @@ Removed the browser-backed member repository and registration draft persistence.
 - `pnpm exec tsc --noEmit --incremental false`: passed.
 - `pnpm lint`: passed with three existing warnings (two `<img>` notices and one combobox ARIA warning).
 - `pnpm build`: passed; all admin member API routes are present in the production route manifest.
+- `pnpm lint` and `pnpm build` passed again after the final hardening pass; `pnpm exec tsc --noEmit --incremental false` also passed.
 - `git diff --check`: passed (Git reported only line-ending normalization warnings).
 - Persistence scan across app, components, lib, scripts, db, docs, README, and SECURITY found no `localStorage`, `sessionStorage`, IndexedDB, mock repository, or seed-data implementation.
 - `node --test --test-concurrency=1 --test-isolation=none --import=./scripts/db/load-temp-test-env.mjs tests/db.integration.test.mjs`: 11 passed, 0 failed, 0 skipped against a disposable empty Neon PostgreSQL 18 project. Coverage includes authorization, runtime direct-write denial, registration, edit conflicts, custom-option rejection preserving all seven member values, auth-session revocation, and append-only audit logs.
 - The isolated test project and generated credentials were deleted after the run; the Neon project list confirmed only the production project and an unrelated existing project remain.
-- Authenticated post-deployment API checks remain pending until this patch is committed and deployed.
+- Commit `8ee0069` was pushed to Vercel-connected GitHub `main`; Vercel reported its production deployment `READY`. A small follow-up hardening diff is currently local and needs its own commit/deployment. Production URL/API checks remain pending for that final deployment.
 
 ## Current task: fresh production foundation and admin bootstrap
 

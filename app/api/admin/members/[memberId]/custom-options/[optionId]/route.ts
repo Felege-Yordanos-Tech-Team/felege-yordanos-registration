@@ -64,7 +64,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
     if (error instanceof RequestBodyTooLargeError) return response({ error: 'Request is too large.' }, 413);
     if (error instanceof Error && error.message === 'MERGE_TARGET_INVALID') return response({ error: 'Select a valid existing option to merge into.' }, 400);
     if (error instanceof Error && error.message === 'OPTION_NOT_FOUND') return response({ error: 'Custom option not found or already reviewed.' }, 404);
-    if ((error as { code?: string })?.code === '42501') return response({ error: 'Super-admin access required.' }, 403);
-    return response({ error: 'Could not resolve the custom option.' }, 400);
+    const code = (error as { code?: string })?.code;
+    if (code === '42501') return response({ error: 'Super-admin access required.' }, 403);
+    if (code === 'P0001') return response({ error: 'Custom option changed or was already reviewed.' }, 409);
+    if (code?.startsWith('22') || code?.startsWith('23')) return response({ error: 'Custom option action is invalid.' }, 422);
+    if (error instanceof SyntaxError || error instanceof TypeError) return response({ error: 'Custom option action is invalid.' }, 400);
+    return response({ error: 'Could not resolve the custom option.' }, 500);
   }
 }

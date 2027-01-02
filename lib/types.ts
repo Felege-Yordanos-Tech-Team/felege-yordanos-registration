@@ -11,8 +11,8 @@ export interface StoredFileMeta {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-  /** Future private Neon Object Storage path, e.g. members/{uuid}/form.pdf */
-  storagePath: string;
+  /** Internal private object path. Browser member APIs do not return it. */
+  storagePath?: string;
   /** In-memory preview only; never persisted in the database. */
   previewDataUrl?: string;
 }

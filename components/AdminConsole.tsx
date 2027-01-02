@@ -157,6 +157,7 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [staffFeedback, setStaffFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ fileId: string; url: string } | null>(null);
   const actionLockRef = useRef(false);
+  const refreshGenerationRef = useRef(0);
 
   const cohortYears = useMemo(() => {
     const arr: number[] = [];
@@ -191,7 +192,8 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     ]
   );
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (generation = ++refreshGenerationRef.current) => {
+    if (generation !== refreshGenerationRef.current) return;
     setLoading(true);
     setLoadError('');
     try {
@@ -199,21 +201,26 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         memberRepository.listMembers(currentFilter),
         memberRepository.getStats(),
       ]);
+      if (generation !== refreshGenerationRef.current) return;
       setMembers(pageRes.items);
       setTotal(pageRes.total);
       setStats(statsRes);
     } catch {
-      setLoadError('መረጃዎችን መጫን አልተቻለም፣ እባክዎ እንደገና ይሞክሩ / Failed to load records.');
+      if (generation === refreshGenerationRef.current) setLoadError('መረጃዎችን መጫን አልተቻለም፣ እባክዎ እንደገና ይሞክሩ / Failed to load records.');
     } finally {
-      setLoading(false);
+      if (generation === refreshGenerationRef.current) setLoading(false);
     }
   }, [currentFilter]);
 
   useEffect(() => {
+    const generation = ++refreshGenerationRef.current;
     const timer = window.setTimeout(() => {
-      void refreshData();
+      void refreshData(generation);
     }, 150);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      refreshGenerationRef.current += 1;
+    };
   }, [refreshData]);
 
   useEffect(() => {
@@ -406,6 +413,8 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       const dateStamp = new Date().toISOString().slice(0, 10);
       downloadCsvFile(csv, `felege-yordanos-members-${dateStamp}.csv`);
       showToast(`${Math.max(0, csv.split('\r\n').length - 1)} members exported as CSV.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not export member records.');
     } finally {
       window.setTimeout(() => {
         actionLockRef.current = false;
@@ -1665,9 +1674,6 @@ export function AdminConsole({ isSuperAdmin }: { isSuperAdmin: boolean }) {
                     <p>
                       {selectedMember.personal.formFile.fileName} (
                       {formatBytes(selectedMember.personal.formFile.sizeBytes)})
-                    </p>
-                    <p className="mt-0.5 text-[11px] opacity-80 break-all">
-                      Storage path: {selectedMember.personal.formFile.storagePath}
                     </p>
                   </div>
                 </section>

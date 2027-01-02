@@ -811,8 +811,6 @@ revoke all on function public.set_registration_address_hierarchy(uuid, text, tex
 grant execute on function public.set_registration_address_hierarchy(uuid, text, text, text) to app_runtime;
 -- END 012_registration_address_hierarchy_function.sql
 
-commit;
-
 -- BEGIN 013_member_directory.sql
 create or replace function public.staff_update_member(
   p_member_id uuid,
@@ -1185,3 +1183,4 @@ revoke all on function public.super_admin_resolve_custom_option(uuid, public.cus
 grant execute on function public.super_admin_resolve_custom_option(uuid, public.custom_option_status, text, text) to app_runtime;
 
 -- END 014_runtime_member_privileges.sql
+commit;

@@ -81,7 +81,10 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) return NextResponse.json({ error: 'Registration payload is too large.' }, { status: 413 });
-    const message = error instanceof Error ? error.message : 'Registration could not be created.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    const code = (error as { code?: string })?.code;
+    if (error instanceof SyntaxError || error instanceof TypeError) return NextResponse.json({ error: 'Registration data is invalid.' }, { status: 400 });
+    if (code === '23505') return NextResponse.json({ error: 'A unique member value is already assigned.' }, { status: 409 });
+    if (code === 'P0001' || code?.startsWith('22') || code?.startsWith('23')) return NextResponse.json({ error: 'Registration data is invalid.' }, { status: 422 });
+    return NextResponse.json({ error: 'Registration could not be created.' }, { status: 500 });
   }
 }

@@ -31,8 +31,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
     return member ? response({ member }) : response({ error: 'Member not found.' }, 404);
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) return response({ error: 'Request is too large.' }, 413);
-    if ((error as { code?: string })?.code === '40001') return response({ error: 'Record was modified concurrently. Reload and try again.' }, 409);
-    if ((error as { code?: string })?.code === '23505') return response({ error: 'That document number is already assigned to another member.' }, 409);
-    return response({ error: 'Could not update verification fields.' }, 400);
+    const code = (error as { code?: string })?.code;
+    if (code === '40001') return response({ error: 'Record was modified concurrently. Reload and try again.' }, 409);
+    if (code === '23505') return response({ error: 'That document number is already assigned to another member.' }, 409);
+    if (code === '42501') return response({ error: 'Super-admin access required.' }, 403);
+    if (error instanceof SyntaxError || error instanceof TypeError) return response({ error: 'Verification values are invalid.' }, 400);
+    if (code === 'P0001' || code?.startsWith('22') || code?.startsWith('23')) return response({ error: 'Verification values are invalid.' }, 422);
+    return response({ error: 'Could not update verification fields.' }, 500);
   }
 }

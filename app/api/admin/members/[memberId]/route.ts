@@ -61,7 +61,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ me
     if (code === '40001') return response({ error: 'Record was modified concurrently. Reload the latest member data and try again.' }, 409);
     if (code === '23505') return response({ error: 'A unique member value is already assigned.' }, 409);
     if (code === '42501') return response({ error: 'Active staff access required.' }, 403);
-    return response({ error: 'Could not update the member record.' }, 400);
+    if (error instanceof SyntaxError || error instanceof TypeError) return response({ error: 'Member update is invalid.' }, 400);
+    if (code === 'P0001' || code?.startsWith('22') || code?.startsWith('23')) return response({ error: 'Member data is invalid.' }, 422);
+    return response({ error: 'Could not update the member record.' }, 500);
   }
 }
 
@@ -77,7 +79,12 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ m
       await client.query('select public.super_admin_soft_delete_member($1::uuid, $2)', [memberId, 'Deleted through admin console']);
     });
     return response({ deleted: true });
-  } catch {
-    return response({ error: 'Could not delete the member record.' }, 404);
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === '42501') return response({ error: 'Super-admin access required.' }, 403);
+    if (code === 'P0001' && error instanceof Error && error.message.includes('Member not found')) {
+      return response({ error: 'Member not found.' }, 404);
+    }
+    return response({ error: 'Could not delete the member record.' }, 500);
   }
 }
