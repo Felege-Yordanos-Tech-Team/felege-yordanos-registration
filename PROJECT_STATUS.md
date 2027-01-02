@@ -1,5 +1,21 @@
 # Project Status
 
+## Current task: broader photo input and browser upload fix
+
+Photo selection now accepts standard raster image types, checks file signatures for JPEG, PNG, GIF, WebP, BMP, TIFF, AVIF, and HEIC, then normalizes decoded images to JPEG. Replaced the browser `fetch(data:)` conversion that surfaced as “Failed to fetch” with a validated local base64-to-Blob conversion. SVG and non-image files remain rejected; HEIC/AVIF decoding depends on browser support.
+
+### Changed files
+
+- `components/RegistrationWizard.tsx` accepts `image/*` and converts the compressed JPEG preview to an upload Blob without fetching a data URL.
+- `lib/media.ts` recognizes common raster signatures and uses an object URL for decoding and compression.
+
+### Verification
+
+- `pnpm exec eslint components/RegistrationWizard.tsx lib/media.ts`: passed with the existing `<img>` warning in `RegistrationWizard.tsx`.
+- `pnpm exec tsc --noEmit --incremental false`: passed.
+- `pnpm build`: passed.
+- `git diff --check`: passed with Git line-ending normalization warnings only.
+
 ## Current task: Neon-only member data flow
 
 Removed the browser-backed member repository and registration draft persistence. Registration writes through the existing authenticated Neon route, then reloads the canonical member record from Neon for its receipt. The admin console now reads, filters, updates, verifies, reviews options, exports, and soft-deletes through authenticated server APIs backed by the same Neon database. Added additive RLS-scoped database functions and removed the fake-data seed command.

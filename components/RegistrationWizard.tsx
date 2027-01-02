@@ -58,6 +58,14 @@ import {
 } from './wizard/WizardRecordsSteps';
 import { WizardReviewStep } from './wizard/WizardReviewStep';
 
+function imageDataUrlToBlob(dataUrl: string): Blob {
+  if (!isSafeImageDataUrl(dataUrl)) throw new Error('The compressed photo data is invalid.');
+  const [header, base64] = dataUrl.split(',', 2);
+  const mimeType = header.slice('data:'.length).split(';', 1)[0];
+  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: mimeType });
+}
+
 export function RegistrationWizard() {
   const [draft, setDraft] = useState<RegistrationDraft>(() => createEmptyDraft());
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -276,7 +284,7 @@ export function RegistrationWizard() {
     try {
       const compressed = await compressPhotoFile(file, draft.id);
       if (!compressed.previewDataUrl) throw new Error('The compressed photo preview is unavailable.');
-      const compressedBlob = await (await fetch(compressed.previewDataUrl)).blob();
+      const compressedBlob = imageDataUrlToBlob(compressed.previewDataUrl);
       photoUploadFileRef.current = new File([compressedBlob], compressed.fileName, {
         type: compressed.mimeType,
       });
@@ -761,7 +769,7 @@ export function RegistrationWizard() {
                   <label className="relative mt-3 flex h-32 w-32 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-gold bg-parchment/50 text-ink-muted transition-colors hover:bg-gold-soft/30 focus-within:ring-2 focus-within:ring-gold">
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      accept="image/*"
                       capture="environment"
                       aria-label="የግል ፎቶ / Personal photo"
                       onChange={(e) => {
@@ -788,7 +796,7 @@ export function RegistrationWizard() {
                   </label>
 
                   <p className="mt-2.5 text-xs text-ink-muted">
-                    JPEG/PNG/WebP ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload. iPhone HEIC is not supported; choose JPG/PNG.
+                    Common raster formats ብቻ — በራስ-ሰር ይታመቃል / Auto-compressed on upload. HEIC works when your browser can decode it.
                   </p>
                   {draft.personal.photo && (
                     <div className="mt-2">
